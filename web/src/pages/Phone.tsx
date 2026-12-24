@@ -64,16 +64,23 @@ function Message({ title, text, children }: { title: string; text: string; child
   )
 }
 
-function PhotoButton({ preview, onPhoto, onError, small }: { preview?: React.ReactNode; onPhoto: (photo: Blob) => void; onError: (text: string) => void; small?: boolean }) {
+/** The camera and the phone's photos need one input each: `capture` skips the choice. */
+function PhotoChoice({ preview, onPhoto, onError, small }: { preview?: React.ReactNode; onPhoto: (photo: Blob) => void; onError: (text: string) => void; small?: boolean }) {
   const take = async (file?: File) => {
     if (!file) return
     try { onPhoto(await squarePhoto(file)) } catch { onError(BAD_PHOTO) }
   }
   return (
-    <div className={small ? 'snap small' : 'snap'}>
-      {preview ?? <b>Prends-toi<br />en photo</b>}
-      <input type="file" accept="image/*" capture="user" aria-label="Prendre ma photo"
-        onChange={e => { void take(e.target.files?.[0]); e.target.value = '' }} />
+    <div className={small ? 'photo small' : 'photo'}>
+      <div className="snap">{preview ?? <b>Ta photo</b>}</div>
+      <div className="ways">
+        {(['Prendre une photo', 'Choisir une photo'] as const).map((label, i) => (
+          <label key={label} className="btn">{label}
+            <input type="file" accept="image/*" capture={i === 0 ? 'user' : undefined}
+              onChange={e => { void take(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+        ))}
+      </div>
     </div>
   )
 }
@@ -83,7 +90,7 @@ function Join({ view, reconnect }: ScreenProps) {
   const [photo, setPhoto] = useState<{ blob: Blob; url: string }>()
   const { error, setError, busy, run } = useAction()
   const join = async (withPhoto: boolean) => {
-    if (withPhoto && !photo) { setError("Prends d'abord ta photo."); return }
+    if (withPhoto && !photo) { setError("Prends ou choisis d'abord une photo."); return }
     const body = { name, photo: withPhoto && photo ? await base64(photo.blob) : undefined }
     if (await run(() => call('POST', `${gamePath(view.code)}/join`, body))) reconnect()
   }
@@ -93,7 +100,7 @@ function Join({ view, reconnect }: ScreenProps) {
       <h1 className="title">Délit de playlist</h1>
       <p className="lead">Qui a osé mettre ce morceau ?</p>
       <form className="card" onSubmit={e => { e.preventDefault(); void join(true) }}>
-        <PhotoButton preview={photo && <img src={photo.url} alt="Ta photo" />} onError={setError}
+        <PhotoChoice preview={photo && <img src={photo.url} alt="Ta photo" />} onError={setError}
           onPhoto={blob => { setError(''); setPhoto({ blob, url: URL.createObjectURL(blob) }) }} />
         <label>Ton prénom
           <input value={name} maxLength={MAX_NAME} autoComplete="off" onChange={e => setName(e.target.value)} />
@@ -131,11 +138,9 @@ function Me({ view, me }: SeatProps) {
   const { error, setError, run } = useAction()
   return (
     <>
-      <div className="line">
-        <PhotoButton small preview={<Avatar view={view} id={me.id} size={64} />} onError={setError}
-          onPhoto={blob => void run(() => call('PUT', `${gamePath(view.code)}/photo`, blob))} />
-        <div className="fill"><b>{nameOf(view.players, me.id)}</b><br /><span className="small">Touche ta photo pour la reprendre</span></div>
-      </div>
+      <b>{nameOf(view.players, me.id)}</b>
+      <PhotoChoice small preview={<Avatar view={view} id={me.id} size={64} />} onError={setError}
+        onPhoto={blob => void run(() => call('PUT', `${gamePath(view.code)}/photo`, blob))} />
       <Problem text={error} />
     </>
   )
