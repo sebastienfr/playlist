@@ -17,6 +17,8 @@ const MIN_PLAYERS = 3
 const USUAL_PLAYERS = 10
 const LONG_THEME = 40
 const ROUND_TIME = 30_000
+const REVEAL_TIME = 20_000
+const RETRY_TIME = 3000
 const TICK = 200
 const LAST_SECONDS = 5
 // A line shows a little early, to leave time to read it.
@@ -62,15 +64,19 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
   const [panel, setPanel] = useState(false)
   const [spotifyProblem] = useState(() => SPOTIFY_PROBLEMS[new URLSearchParams(location.search).get('spotify') ?? ''] ?? '')
   const round = view.phase === 'round' ? view.round?.index : undefined
-  const music = useMusic(view.code, spotify, view.round?.index)
-  // Without the Spotify player, the host starts the countdown alone.
+  const music = useMusic(view.code, spotify, view.round?.index, view.phase === 'round')
+  // The evening runs by itself; the host may hold it, music included.
   const silent = music.state === 'off' || music.state === 'error'
-  const [clock, setClock] = useState(false)
-  useEffect(() => setClock(false), [round])
+  const [held, setHeld] = useState(false)
+  useEffect(() => setHeld(false), [view.phase, view.round?.index])
   const toggle = useCallback(() => {
-    if (!silent) void music.toggle()
-    else if (round !== undefined) setClock(on => !on)
-  }, [silent, music.toggle, round])
+    if (round !== undefined && !silent) { setHeld(music.playing); void music.toggle(); return }
+    setHeld(!held)
+    if (!silent && music.playing !== held) void music.toggle()
+  }, [round, silent, held, music.playing, music.toggle])
+  // A song that cannot play does not stop the game.
+  const running = !held && (music.playing || silent || !!music.error)
+  useScreenOn()
   const act: Act = useCallback((action, body = {}) => run(() => call('POST', `${gamePath(view.code)}/host/${action}`, body)), [run, view.code])
   useEffect(() => setError(''), [view.phase, view.round?.index])
 
@@ -97,8 +103,8 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
   const scene = {
     setup: () => <Setup view={view} act={act} error={error || spotifyProblem} />,
     lobby: () => <Lobby view={view} />,
-    round: () => <Listening view={view} playing={music.playing} running={music.playing || clock} position={music.position} onTime={() => void act('reveal', { round })} />,
-    reveal: () => <Guilty view={view} />,
+    round: () => <Listening view={view} playing={music.playing} running={running} position={music.position} onTime={() => act('reveal', { round })} />,
+    reveal: () => <Guilty view={view} running={!held} onTime={() => act('next', { round: view.round?.index })} />,
     end: () => <End view={view} />,
   }[view.phase]
 
@@ -107,11 +113,11 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
       {scene()}
       {view.phase !== 'setup' && (
         <Bar pinned={panel || !!error || (view.phase === 'round' && !!(music.error || (music.state === 'off' && spotifyProblem))) || confirmed === moment}>
-          {view.phase === 'lobby' && <LobbyControls view={view} act={act} />}
+          {view.phase === 'lobby' && <><LobbyControls view={view} act={act} onStart={music.unlock} />{silent && <Music music={music} code={view.code} problem={spotifyProblem} />}</>}
           {view.phase === 'round' && (
             <>
               <Music music={music} code={view.code} problem={spotifyProblem} />
-              {silent && <button onClick={toggle}>{clock ? 'Arrêter le chrono' : 'Lancer le chrono'}</button>}
+              {silent && <button onClick={toggle}>{held ? 'Reprendre' : 'Pause'}</button>}
               <button className="go" disabled={!view.round?.voted.length} onClick={once(next)}>
                 {confirmed === moment ? `Il manque ${plural(missing(view).length, 'vote')}. Révéler quand même ?` : 'Révéler le coupable'}
               </button>
@@ -120,13 +126,13 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
           )}
           {view.phase === 'reveal' && (
             <>
-              {!silent && <Music music={music} code={view.code} problem="" />}
+              <button className="sunny wide" onClick={toggle}>{held ? 'Reprendre' : 'Pause'}</button>
               <button className="go" onClick={once(next)}>{view.round!.index + 1 === view.round!.total ? 'Classement final' : 'Titre suivant'}</button>
             </>
           )}
           {view.phase === 'end' && (
             <>
-              {view.tv!.canRematch && <button className="go" onClick={() => void act('start')}>Revanche avec les titres non joués</button>}
+              {view.tv!.canRematch && <button className="go" onClick={() => { music.unlock(); void act('start') }}>Revanche avec les titres non joués</button>}
               <a className="btn" href={`/bilan/${view.code}`}>Voir le bilan</a>
             </>
           )}
@@ -280,20 +286,37 @@ function Lobby({ view }: { view: View }) {
   )
 }
 
-function LobbyControls({ view, act }: { view: View; act: Act }) {
+function LobbyControls({ view, act, onStart }: { view: View; act: Act; onStart: () => void }) {
   const reason = blocked(view)
   return (
     <>
-      <button className="go" disabled={!!reason} onClick={() => void act('start')}>Lancer la partie</button>
+      <button className="go" disabled={!!reason} onClick={() => { onStart(); void act('start') }}>Lancer la partie</button>
       {reason && <span>{reason}</span>}
       <button onClick={() => void act('setup')}>Modifier les thèmes</button>
     </>
   )
 }
 
-/** Reveals when the time is up; with no vote at all, it starts over. */
-function Countdown({ running, voted, onTime }: { running: boolean; voted: boolean; onTime: () => void }) {
-  const [left, setLeft] = useState(ROUND_TIME)
+/** Keeps the TV awake: nobody touches the Mac during the game. */
+function useScreenOn() {
+  useEffect(() => {
+    let lock: WakeLockSentinel | undefined
+    let gone = false
+    const ask = async () => {
+      if (document.visibilityState !== 'visible') return
+      const got = await navigator.wakeLock?.request('screen').catch(() => undefined)
+      if (gone) void got?.release()
+      else lock = got
+    }
+    void ask()
+    document.addEventListener('visibilitychange', ask)
+    return () => { gone = true; document.removeEventListener('visibilitychange', ask); void lock?.release() }
+  }, [])
+}
+
+/** Moves on when the time is up, or starts over while there is nothing to move on with. */
+function Countdown({ time, running, ready, onTime }: { time: number; running: boolean; ready: boolean; onTime: () => Promise<boolean> }) {
+  const [left, setLeft] = useState(time)
   useEffect(() => {
     if (!running) return
     let last = performance.now()
@@ -308,8 +331,8 @@ function Countdown({ running, voted, onTime }: { running: boolean; voted: boolea
   const over = left === 0
   useEffect(() => {
     if (!over) return
-    if (voted) onTime()
-    else setLeft(ROUND_TIME)
+    if (ready) void onTime().then(done => { if (!done) setLeft(RETRY_TIME) })
+    else setLeft(time)
   }, [over])
   const seconds = Math.ceil(left / 1000)
   return <b className={seconds <= LAST_SECONDS ? 'clock last' : 'clock'} role="timer" aria-label={plural(seconds, 'seconde')}>{seconds}</b>
@@ -336,14 +359,14 @@ function Lyrics({ code, position }: { code: string; position: Position }) {
   return <div className="lyrics">{sung.now && <p className="now">{sung.now}</p>}{sung.next && <p>{sung.next}</p>}</div>
 }
 
-function Listening({ view, playing, running, position, onTime }: { view: View; playing: boolean; running: boolean; position: Position; onTime: () => void }) {
+function Listening({ view, playing, running, position, onTime }: { view: View; playing: boolean; running: boolean; position: Position; onTime: () => Promise<boolean> }) {
   const round = view.round!
   const late = missing(view)
   return (
     <>
       <Disc spin={playing} colour={COLOURS[round.index % COLOURS.length]} cover={view.tv!.cover} />
       <div className="col beside">
-        <div className="line"><p className="big fill">Titre {round.index + 1} sur {round.total}</p><Countdown key={round.index} running={running} voted={round.voted.length > 0} onTime={onTime} /></div>
+        <div className="line"><p className="big fill">Titre {round.index + 1} sur {round.total}</p><Countdown key={round.index} time={ROUND_TIME} running={running} ready={round.voted.length > 0} onTime={onTime} /></div>
         <h1 className={round.theme.length > LONG_THEME ? '' : 'large'}>{round.theme}</h1>
         <p className="song"><b>{round.title}</b><br />{round.artist}</p>
         <Lyrics key={round.index} code={view.code} position={position} />
@@ -354,7 +377,7 @@ function Listening({ view, playing, running, position, onTime }: { view: View; p
   )
 }
 
-function Guilty({ view }: { view: View }) {
+function Guilty({ view, running, onTime }: { view: View; running: boolean; onTime: () => Promise<boolean> }) {
   const reveal = view.reveal!
   const round = view.round!
   const several = reveal.culprits.length > 1
@@ -367,7 +390,7 @@ function Guilty({ view }: { view: View }) {
         <p><b>{round.title}</b>, {round.artist}</p>
       </div>
       <div className="card col wide ballots">
-        <h2>{namesOf(view.players, reveal.culprits)}, {several ? 'expliquez-vous' : 'explique-toi'} !</h2>
+        <div className="line"><h2 className="fill">{namesOf(view.players, reveal.culprits)}, {several ? 'expliquez-vous' : 'explique-toi'} !</h2><Countdown key={round.index} time={REVEAL_TIME} running={running} ready onTime={onTime} /></div>
         <div className="votes">
           {tally(round.choices, reveal).map(t => (
             <div key={t.id} className={t.guilty ? 'line ok' : 'line'}>

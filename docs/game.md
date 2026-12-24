@@ -20,7 +20,7 @@ in listening, accusing and explaining, so the app stays out of the way of the co
 3. **Listening.** The song plays on the TV, with its lyrics when they are known. Everyone gets the same 6 names at most
    and votes on their phone. A vote can be changed until the reveal, which comes after 30 seconds or when the host decides.
 4. **Reveal.** The TV names the culprit, who voted for whom, the points and the running scores. The music goes on while
-   the culprit explains the choice; nothing hurries them.
+   the culprit explains the choice, then the next song follows after 20 seconds. The host can hold the game to hear more.
 5. **Ranking.** A podium, then a rematch with the songs not played yet, for those who want more.
 
 ## Dealing the songs
@@ -47,7 +47,8 @@ The best song is neither obvious nor impossible: it should make a few friends sm
 ## What must stay true
 
 - **The secret holds until the reveal.** No screen gives the culprit away, not even the host's, because the host plays too.
-- **The room comes first.** No points for speed, and the host can always wait, skip a song or finish early.
+- **The room comes first.** The game runs without anyone touching the Mac. There are no points for speed, and the host can
+  always hold the game, skip a song or finish early.
 - **Nobody is stuck.** Someone who leaves can be set aside, someone who lost their page can take their seat back, and
   a missing photo, lyric or music player never stops the game.
 - **An update never interrupts** someone typing, nor the music.

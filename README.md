@@ -29,8 +29,8 @@ plain HTTP address on the network. The QR code gives phones the network address 
 
 The local data lives in the Firestore emulator: `make docker/dev/down` erases it, accounts included.
 
-On the TV page, moving the mouse shows the controls. **Space** plays and pauses the song and its 30-second countdown, **Right Arrow** reveals, then goes to the
-next song. **Terminer la partie** goes straight to the ranking. **Joueurs** removes a player before the start, or sets one aside during the game.
+Once started, the game runs by itself: each song plays for 30 seconds, its reveal stays for 20, until the ranking. Moving the
+mouse on the TV page shows the controls. **Space** holds everything, music included, and **Right Arrow** moves on at once. **Terminer la partie** goes straight to the ranking. **Joueurs** removes a player before the start, or sets one aside during the game.
 
 ### Ports
 

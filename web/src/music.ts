@@ -45,10 +45,10 @@ const ERRORS: Record<string, string> = {
 export type MusicState = 'off' | 'loading' | 'ready' | 'error'
 
 /**
- * Plays the current round on this page, reveal included. The game never waits for it: without
+ * Plays the current round on this page by itself, reveal included. The game never waits for it: without
  * a player, the evening goes on with the music played some other way.
  */
-export function useMusic(code: string, connected: boolean, round: number | undefined) {
+export function useMusic(code: string, connected: boolean, round: number | undefined, listening: boolean) {
   const [state, setState] = useState<MusicState>('off')
   const [error, setError] = useState('')
   const [playing, setPlaying] = useState(false)
@@ -58,6 +58,7 @@ export function useMusic(code: string, connected: boolean, round: number | undef
   // What the host asked for: sound that starts late, after its round, is stopped.
   const wanted = useRef(false)
   const asking = useRef(false)
+  const stopping = useRef<Promise<void>>(undefined)
 
   useEffect(() => {
     if (!connected) { setState('off'); return }
@@ -107,8 +108,29 @@ export function useMusic(code: string, connected: boolean, round: number | undef
     if (round === undefined) return
     wanted.current = false
     started.current = undefined
-    void player.current?.pause()
+    stopping.current = player.current?.pause()
   }, [round])
+
+  const start = useCallback(async () => {
+    wanted.current = true
+    asking.current = true
+    // The last song's pause must not stop this one.
+    await stopping.current?.catch(() => {})
+    const res = await call('POST', `${gamePath(code)}/host/play`, { device: device.current })
+    asking.current = false
+    if (!wanted.current) return
+    if (res.ok) started.current = round
+    else setError(res.error)
+  }, [code, round])
+
+  useEffect(() => {
+    if (!listening || state !== 'ready' || started.current === round || asking.current) return
+    setError('')
+    void start()
+  }, [listening, state, round, start])
+
+  /** Browsers only allow sound after a click: the one that starts the game counts for the evening. */
+  const unlock = useCallback(() => void player.current?.activateElement(), [])
 
   const toggle = useCallback(async () => {
     const p = player.current
@@ -117,14 +139,8 @@ export function useMusic(code: string, connected: boolean, round: number | undef
     void p.activateElement()
     if (playing) { wanted.current = false; await p.pause(); return }
     if (started.current === round) { wanted.current = true; await p.resume(); return }
-    wanted.current = true
-    asking.current = true
-    const res = await call('POST', `${gamePath(code)}/host/play`, { device: device.current })
-    asking.current = false
-    if (!wanted.current) return
-    if (res.ok) started.current = round
-    else setError(res.error)
-  }, [code, round, state, playing])
+    await start()
+  }, [round, state, playing, start])
 
   /** Milliseconds into the current round's song, once it has started. */
   const position = useCallback(async () => {
@@ -132,5 +148,5 @@ export function useMusic(code: string, connected: boolean, round: number | undef
     return (await player.current?.getCurrentState())?.position
   }, [round])
 
-  return { state, error, playing, toggle, position }
+  return { state, error, playing, toggle, unlock, position }
 }
