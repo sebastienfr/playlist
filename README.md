@@ -16,8 +16,8 @@ each song and the players vote on their phones for the culprit. The interface is
 
 ## Play locally
 
-Needs Go, Node, Docker and [fnox](https://fnox.jdx.dev). Put your own Spotify app's secret in `fnox.toml`, which git ignores,
-with `fnox set SPOTIFY_CLIENT_SECRET`, and its public identifier in `SPOTIFY_CLIENT_ID`. `make help` lists every command.
+Needs Go, Node, Docker, [fnox](https://fnox.jdx.dev) and [age](https://github.com/FiloSottile/age). `make help` lists every
+command. Set up Spotify first, as described below.
 
 ```sh
 make admin/create LOGIN=seb   # asks for a password
@@ -32,6 +32,29 @@ The local data lives in the Firestore emulator: `make docker/dev/down` erases it
 
 Once started, the game runs by itself: each song plays for 30 seconds, its reveal stays for 10, until the ranking. Moving the
 mouse on the TV page shows the controls. **Space** holds everything, music included, and **Right Arrow** moves on at once. **Terminer la partie** goes straight to the ranking. **Joueurs** removes a player before the start, or sets one aside during the game.
+
+### Spotify app and its secret
+
+1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard), with the Web API and the Web Playback
+   SDK, and the redirect URI `http://127.0.0.1:13580/callback`.
+2. Export its public values: `export PORT_BASE=5500 SPOTIFY_CLIENT_ID=<your client ID>`.
+3. Store its secret with fnox, which encrypts it with an age key and gives it to the server at launch. If you have no age
+   provider in fnox yet, create a key and declare it:
+
+   ```sh
+   mkdir -p ~/.config/fnox
+   age-keygen -o ~/.config/fnox/age.txt   # keeps an existing key
+   cat > fnox.toml <<EOF
+   env = "exec"
+
+   [providers]
+   age = { type = "age", recipients = ["$(age-keygen -y ~/.config/fnox/age.txt)"] }
+   EOF
+   ```
+
+   Then `fnox set SPOTIFY_CLIENT_SECRET --provider age` asks for the secret, and `fnox check` verifies the setup.
+
+Git ignores `fnox.toml`: back it up yourself, with the age key that opens it.
 
 ### Ports
 
