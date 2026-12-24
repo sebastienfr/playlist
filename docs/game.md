@@ -20,7 +20,7 @@ in listening, accusing and explaining, so the app stays out of the way of the co
 3. **Listening.** The song plays on the TV, with its lyrics when they are known. Everyone gets the same 6 names at most
    and votes on their phone. A vote can be changed until the reveal, which comes after 30 seconds or when the host decides.
 4. **Reveal.** The TV names the culprit, who voted for whom, the points and the running scores. The music goes on while
-   the culprit explains the choice, then the next song follows after 20 seconds. The host can hold the game to hear more.
+   the culprit explains the choice, then the next song follows after 10 seconds. The host can hold the game to hear more.
 5. **Ranking.** A podium, then a rematch with the songs not played yet, for those who want more.
 
 ## Dealing the songs
