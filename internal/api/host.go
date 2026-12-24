@@ -245,7 +245,12 @@ func (a *API) play(w http.ResponseWriter, r *http.Request, device string) {
 		a.fail(w, r, game.ErrNoRound)
 		return
 	}
-	if err := a.Spotify.Play(r.Context(), g.Host, device, g.Deck[g.Current].Track.ID); err != nil {
+	track := g.Deck[g.Current].Track
+	if track.Typed() {
+		writeError(w, http.StatusConflict, msgNoMusic)
+		return
+	}
+	if err := a.Spotify.Play(r.Context(), g.Host, device, track.ID); err != nil {
 		a.failSpotify(w, r, err)
 		return
 	}
@@ -264,9 +269,11 @@ func (a *API) handleLyrics(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, game.ErrNoRound)
 		return
 	}
-	lines, err := a.lyricsOf(r, g.Deck[g.Current].Track.ID)
-	if err != nil {
-		a.log(r, err)
+	var lines []lyrics.Line
+	if track := g.Deck[g.Current].Track; !track.Typed() {
+		if lines, err = a.lyricsOf(r, track.ID); err != nil {
+			a.log(r, err)
+		}
 	}
 	if lines == nil {
 		lines = []lyrics.Line{}

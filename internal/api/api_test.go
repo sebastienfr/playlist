@@ -266,6 +266,29 @@ func TestLyricsAreForTheTV(t *testing.T) {
 	}
 }
 
+func TestTypedSongsNeedNoSpotify(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path, players := e.lobby(host, 3)
+	e.spotify.down.Store(true)
+	for i, p := range players {
+		p.ok("POST", path+"/reopen", nil)
+		for _, theme := range e.game(path).Themes {
+			p.refused(http.StatusConflict, "PUT", path+"/pick", m{"theme": theme, "title": "Sans artiste"})
+			p.ok("PUT", path+"/pick", m{"theme": theme, "title": fmt.Sprint("Chanson ", i), "artist": "Artiste"})
+		}
+		p.ok("POST", path+"/submit", nil)
+	}
+	host.ok("POST", path+"/host/start", m{})
+	host.refused(http.StatusConflict, "POST", path+"/host/play", m{"device": "tv"})
+	if got := strings.TrimSpace(host.ok("GET", path+"/lyrics", nil)); got != "[]" {
+		t.Errorf("lyrics %s", got)
+	}
+	if e.spotify.reached.Load() {
+		t.Error("Spotify was asked about a typed song")
+	}
+}
+
 func TestSpotifyReturn(t *testing.T) {
 	e := newEnv(t)
 	host := e.host("seb")

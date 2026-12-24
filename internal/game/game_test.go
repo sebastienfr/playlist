@@ -632,6 +632,62 @@ func TestViewsDoNotDependOnCulprit(t *testing.T) {
 	}
 }
 
+func typed(t *testing.T, title, artist string) Track {
+	t.Helper()
+	track, err := TypedTrack(title, artist)
+	must(t, err)
+	return track
+}
+
+func TestTypedTracks(t *testing.T) {
+	song := typed(t, "  Voyage,  voyage ", "Desireless")
+	if song.Title != "Voyage, voyage" || !song.Typed() || (Track{ID: "4uLU6hMCjMI75M1A2tKUQC"}).Typed() {
+		t.Errorf("%+v", song)
+	}
+	for _, same := range [][2]string{{"voyage voyage", "DESIRELESS"}, {"Voyâge-Voyage !", "Désireless"}} {
+		if got := typed(t, same[0], same[1]); got.ID != song.ID {
+			t.Errorf("%q is another song: %s", same, got.ID)
+		}
+	}
+	seen := map[string]bool{}
+	for _, other := range [][2]string{{"22", "X"}, {"!!!", "X"}, {"???", "X"}, {"Катюша", "X"}, {"上を向いて歩こう", "X"}, {"a", "bc"}, {"ab", "c"}} {
+		id := typed(t, other[0], other[1]).ID
+		if seen[id] {
+			t.Errorf("%q taken for another song", other)
+		}
+		seen[id] = true
+	}
+	for _, partial := range [][2]string{{"", "X"}, {"X", " "}} {
+		_, err := TypedTrack(partial[0], partial[1])
+		refuse(t, err, ErrSongPartial)
+	}
+}
+
+func TestTypedSongsAreDealtLikeOthers(t *testing.T) {
+	g := lobby(t, 3, FullLength, distinctTrack)
+	for i := range g.Players {
+		p := &g.Players[i]
+		p.Picks[0].Track = typed(t, "Même chanson", "Artiste")
+		p.Picks[1].Track = typed(t, "Chanson "+p.Name, "Artiste")
+	}
+	g.Length = LongLength
+	must(t, g.Start(seeded(1)))
+	rounds := map[string]int{}
+	for i, r := range g.Deck {
+		rounds[r.Theme]++
+		if shared := r.Theme == g.Themes[0]; (len(r.Culprits) == 3) != shared {
+			t.Errorf("%s: culprits %v", r.Track.Title, r.Culprits)
+		}
+		g.Current = i
+		if tv := g.HostView(func(string) bool { return false }).TV; (tv.TrackID == "") != r.Track.Typed() {
+			t.Errorf("%s: track %q sent to the TV", r.Track.Title, tv.TrackID)
+		}
+	}
+	if rounds[g.Themes[0]] != 1 || rounds[g.Themes[1]] != 3 {
+		t.Errorf("rounds %v", rounds)
+	}
+}
+
 func TestRecapKeepsUnplayedPicksSecret(t *testing.T) {
 	g := started(t, 3, ShortLength, 2)
 	for g.Phase != PhaseEnd {

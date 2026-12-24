@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocked, missing, nextStep, outcome, place, ranking, tally, verdict, voteCount, winner, sungLines, gainOf } from './rules'
+import { blocked, isSilent, missing, nextStep, outcome, place, ranking, tally, verdict, voteCount, winner, sungLines, gainOf } from './rules'
 import type { Player, Reveal, View } from './types'
 
 const names = ['Ana', 'Bob', 'Chloé', 'David', 'Emma', 'Farid']
@@ -16,6 +16,20 @@ const view = (more: Partial<View>): View => ({
   round: { index: 0, total: 5, theme: '', title: '', artist: '', choices: ['p0', 'p1'], voted: [] }, ...more,
 })
 const voted = (...ids: string[]) => ({ ...view({}).round!, voted: ids })
+
+describe('isSilent', () => {
+  const tv = (trackId?: string) => view({ tv: { trackId } as View['tv'] })
+  it('waits for the music of a Spotify song only', () => {
+    expect(isSilent(tv('id'), 'ready')).toBe(false)
+    expect(isSilent(tv('id'), 'loading')).toBe(false)
+    expect(isSilent(tv(), 'ready')).toBe(true)
+    expect(isSilent(tv('id'), 'off')).toBe(true)
+    expect(isSilent(tv('id'), 'error')).toBe(true)
+  })
+  it('keeps the lobby on the player alone', () => {
+    expect(isSilent({ ...tv(), round: undefined }, 'ready')).toBe(false)
+  })
+})
 
 describe('ranking', () => {
   it('sorts by score and shares the rank of tied players', () => {

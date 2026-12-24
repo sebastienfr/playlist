@@ -42,6 +42,10 @@ export function SureButton({ sure, onSure, children, ...rest }: { sure: string; 
   )
 }
 
+/** A song written by hand has no cover. */
+export const Cover = ({ url, size }: { url: string; size: number }) =>
+  url ? <img src={url} alt="" width={size} height={size} /> : <span className="nocover" style={{ width: size, height: size }} aria-hidden="true">♪</span>
+
 export const Offline = ({ link }: { link: Link }) =>
   link === 'lost' ? <div className="off" role="status">Connexion perdue, nouvelle tentative…</div> : null
 

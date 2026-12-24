@@ -1,7 +1,12 @@
+import type { MusicState } from './music'
 import type { Player, Reveal, View, Line } from './types'
 
 const NAMED_MISSING = 3
 export const FOUND_POINTS = 2
+
+/** Without a player, or for a song written by hand, the round runs without music. */
+export const isSilent = (view: View, music: MusicState) =>
+  music === 'off' || music === 'error' || (!!view.round && !view.tv?.trackId)
 
 export const plural = (n: number, one: string, many = one + 's') => `${n} ${n > 1 ? many : one}`
 

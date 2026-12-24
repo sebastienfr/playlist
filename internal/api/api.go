@@ -38,10 +38,11 @@ const (
 	msgBadPhoto      = "Photo illisible, reprends-la."
 	msgBadLink       = "Ce lien n'est pas celui d'un morceau Spotify."
 	msgTrackNotFound = "Spotify ne trouve pas ce morceau."
-	msgSpotifyBusy   = "Spotify demande une pause. Réessaie dans un instant."
+	msgSpotifyBusy   = "Spotify est en pause, parfois pour des heures."
 	msgSpotifyDown   = "Spotify ne répond pas. Réessaie."
 	msgNotConnected  = "Compte Spotify non connecté."
 	msgNoPlayer      = "Spotify ne trouve pas le lecteur de cette page. Recharge-la."
+	msgNoMusic       = "Ce titre n'a pas de musique : lance-le toi-même."
 	msgNoQuery       = "Tape un titre ou un artiste."
 )
 
@@ -148,6 +149,11 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 
 // failSpotify is fail for calls whose unknown errors come from Spotify.
 func (a *API) failSpotify(w http.ResponseWriter, r *http.Request, err error) {
+	var refusal game.Refusal
+	if errors.As(err, &refusal) {
+		a.fail(w, r, err)
+		return
+	}
 	for _, known := range []error{spotify.ErrNotTrackLink, spotify.ErrTrackNotFound, spotify.ErrNotConnected, spotify.ErrNoPlayer, spotify.ErrBusy} {
 		if errors.Is(err, known) {
 			a.fail(w, r, err)

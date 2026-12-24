@@ -68,9 +68,10 @@ type TVView struct {
 	Progress     map[string]int `json:"progress"`
 	Connected    []string       `json:"connected"`
 	SeatRequests []string       `json:"seatRequests"`
-	TrackID      string         `json:"trackId,omitempty"`
-	Cover        string         `json:"cover,omitempty"`
-	CanRematch   bool           `json:"canRematch"`
+	// TrackID is empty for a song without music.
+	TrackID    string `json:"trackId,omitempty"`
+	Cover      string `json:"cover,omitempty"`
+	CanRematch bool   `json:"canRematch"`
 }
 
 // PhoneView is the page of the device holding tokenHash.
@@ -112,7 +113,10 @@ func (g *Game) HostView(connected func(playerID string) bool) View {
 	}
 	if g.inRound() {
 		track := g.Deck[g.Current].Track
-		tv.TrackID, tv.Cover = track.ID, track.Cover
+		tv.Cover = track.Cover
+		if !track.Typed() {
+			tv.TrackID = track.ID
+		}
 	}
 	v.TV = tv
 	return v

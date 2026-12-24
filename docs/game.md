@@ -15,7 +15,7 @@ in listening, accusing and explaining, so the app stays out of the way of the co
 
 1. **Before.** The host creates an evening, chooses 6 themes or writes new ones, which come back on the next evenings, chooses how many songs each
    player will be the culprit for (1 to 6), and opens it. Guests join with the code or the QR code, then fill their
-   list whenever they like.
+   list whenever they like. Songs come from Spotify, or are written by hand, title and artist, when Spotify is no help.
 2. **Lobby.** The TV shows who is ready. The game can start with at least 3 players, once every list is sent.
 3. **Listening.** The song plays on the TV, with its lyrics when they are known. Everyone gets the same 6 names at most
    and votes on their phone. A vote can be changed until the reveal, which comes after 30 seconds or when the host decides.
@@ -30,6 +30,10 @@ in listening, accusing and explaining, so the app stays out of the way of the co
 - Two players with the same song for the same theme share one round: both are culprits, and either name is a right answer.
   Nobody is warned while filling a list, since that would be a clue.
 - A song that was played does not come back for that theme in a rematch.
+
+A song written by hand has no cover, music or lyrics: the round runs the same, and the host may play it some other way. Two
+players writing the same song share a round whatever the case, accents or punctuation. The same song found on Spotify by
+one and written by the other makes two rounds.
 
 ## Points
 

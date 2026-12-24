@@ -60,7 +60,7 @@ The prototype keeps everything in one Node process on the Mac: a restart loses 7
 
 **Lists**
 
-- R9. A player picks one track per theme by searching a title or pasting a Spotify link; each pick is saved at once.
+- R9. A player picks one track per theme by searching a title, pasting a Spotify link, or writing the title and artist by hand when Spotify is no help; each pick is saved at once. A song written by hand plays no music.
 - R10. A player sends the list when all 6 themes are filled and can reopen it until the game starts; a reopened list is not ready. Changing the themes pauses joining and lists, keeps the picks of the themes that stay, and reopens a list left incomplete.
 - R11. Nobody is told that a track was already chosen by someone else.
 - R12. The host sees each player's progress and readiness, never the picks; the game starts only with at least 3 players, all ready. Before the start, the host can remove a player, which frees the seat and the name.
@@ -112,7 +112,7 @@ The prototype keeps everything in one Node process on the Mac: a restart loses 7
 - KTD3. **The session code is the document ID**, 6 characters out of 31. Creation fails on a collision and retries, so no index or second lookup is needed.
 - KTD4. **Live updates: a Firestore snapshot listener per watched session feeds Server-Sent Events.** Each page receives a complete view built for it. Listeners keep pages correct while two instances overlap during a deployment; Cloud Run runs at most one otherwise.
 - KTD5. **The rules are a pure package** with injected randomness. Views are built there too, so the leak test covers exactly what is sent.
-- KTD6. **Spotify through the server.** Search and track lookup use the application token; playback uses the Web Playback SDK in the TV page with the host's token. Clients send only a link or an identifier, and titles come from Spotify.
+- KTD6. **Spotify through the server.** Search and track lookup use the application token; playback uses the Web Playback SDK in the TV page with the host's token. Clients send a link or an identifier, whose title comes from Spotify, or a song written by hand, which never reaches Spotify.
 - KTD7. **Photos behind an interface**: Cloud Storage in production with a one-year lifecycle rule, a local folder in development, so local validation needs no cloud access.
 - KTD8. **Cookies for both roles**: host session as in `zebre` but `SameSite=Lax`, because the return from Spotify is a cross-site navigation; one cookie per session code for players. `Secure` is set when the public origin is HTTPS, so phones can test over the local network. Development therefore has two addresses: loopback for the host, the TV and the return from Spotify, and the Mac's network address for the QR code. In production they are the same.
 - KTD9. **Terraform for the infrastructure, `make deploy` for releases** (session-settled: user-approved — chosen over a `gcloud` script: the plan shows changes before the owner applies them). Terraform ignores the image, and holds the Spotify secret without its value.

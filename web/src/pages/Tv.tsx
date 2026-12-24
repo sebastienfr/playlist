@@ -4,7 +4,7 @@ import { call, gamePath } from '../api'
 import { Avatar, COLOURS, Cross, Disc, Ring } from '../drawings'
 import { useGame } from '../live'
 import { useMusic } from '../music'
-import { blocked, gainOf, missing, nameOf, namesOf, nextStep, outcome, plural, ranking, sungLines, tally, voteCount, winner } from '../rules'
+import { blocked, gainOf, isSilent, missing, nameOf, namesOf, nextStep, outcome, plural, ranking, sungLines, tally, voteCount, winner } from '../rules'
 import type { HostInfo, Line, View } from '../types'
 import { Offline, Podium, Problem, Rank, SureButton, useAction, Rules } from '../ui'
 import { SPOTIFY_PROBLEMS } from './Host'
@@ -71,9 +71,9 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
   const flip = (name: Panel) => setPanel(panel === name ? undefined : name)
   const [spotifyProblem] = useState(() => SPOTIFY_PROBLEMS[new URLSearchParams(location.search).get('spotify') ?? ''] ?? '')
   const round = view.phase === 'round' ? view.round?.index : undefined
-  const music = useMusic(view.code, spotify, view.round?.index, view.phase === 'round')
+  const music = useMusic(view.code, spotify, view.round?.index, view.phase === 'round' && !!view.tv!.trackId)
   // The evening runs by itself; the host may hold it, music included.
-  const silent = music.state === 'off' || music.state === 'error'
+  const silent = isSilent(view, music.state)
   const [held, setHeld] = useState(false)
   useEffect(() => setHeld(false), [view.phase, view.round?.index])
   const toggle = useCallback(() => {
@@ -136,7 +136,7 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
         <Bar pinned={!!panel || !!error || (view.phase === 'round' && !!(music.error || (music.state === 'off' && spotifyProblem))) || confirmed === moment}>
           {view.phase === 'round' && (
             <>
-              <Music music={music} code={view.code} problem={spotifyProblem} />
+              {view.tv!.trackId ? <Music music={music} code={view.code} problem={spotifyProblem} /> : <span>Titre écrit à la main : lance-le toi-même</span>}
               {silent && <button onClick={toggle}>{held ? 'Reprendre' : 'Pause'}</button>}
               <button className="go" disabled={!view.round?.voted.length} onClick={once(next)}>
                 {confirmed === moment ? `Il manque ${plural(missing(view).length, 'vote')}. Révéler quand même ?` : 'Révéler le coupable'}

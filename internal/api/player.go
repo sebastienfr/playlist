@@ -245,11 +245,14 @@ func (a *API) handleSearch(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, tracks)
 }
 
-// handlePick takes a link or an identifier; the title always comes from Spotify.
+// handlePick takes a link or an identifier, or a title and an artist written by
+// hand, which need nothing from Spotify.
 func (a *API) handlePick(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Theme string `json:"theme"`
-		Track string `json:"track"`
+		Theme  string `json:"theme"`
+		Track  string `json:"track"`
+		Title  string `json:"title"`
+		Artist string `json:"artist"`
 	}
 	if !decode(w, r, maxBody, &in) {
 		return
@@ -258,12 +261,13 @@ func (a *API) handlePick(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	id, err := a.Spotify.TrackID(r.Context(), in.Track)
-	if err != nil {
-		a.failSpotify(w, r, err)
-		return
+	var track game.Track
+	var err error
+	if in.Track == "" {
+		track, err = game.TypedTrack(in.Title, in.Artist)
+	} else {
+		track, err = a.spotifyTrack(r, in.Track)
 	}
-	track, err := a.Spotify.Track(r.Context(), id)
 	if err != nil {
 		a.failSpotify(w, r, err)
 		return
@@ -274,6 +278,14 @@ func (a *API) handlePick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	done(w)
+}
+
+func (a *API) spotifyTrack(r *http.Request, input string) (game.Track, error) {
+	id, err := a.Spotify.TrackID(r.Context(), input)
+	if err != nil {
+		return game.Track{}, err
+	}
+	return a.Spotify.Track(r.Context(), id)
 }
 
 func (a *API) handleVote(w http.ResponseWriter, r *http.Request) {

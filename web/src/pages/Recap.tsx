@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { call, gamePath } from '../api'
 import type { Recap as RecapData } from '../types'
-import { Problem, Rank } from '../ui'
+import { Cover, Problem, Rank } from '../ui'
 import { namesOf, winner } from '../rules'
 import { titleOf } from './Host'
 
@@ -31,7 +31,7 @@ export function Recap({ code }: { code: string }) {
                 <h2>Les morceaux joués</h2>
                 {recap.rounds.map((r, i) => (
                   <section key={i} className="card played">
-                    <img src={r.track.cover} alt="" width="72" height="72" />
+                    <Cover url={r.track.cover} size={72} />
                     <div className="fill">
                       <p className="small">{r.theme}</p>
                       <b>{r.track.title}</b>, {r.track.artist}

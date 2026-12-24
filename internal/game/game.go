@@ -62,6 +62,7 @@ const (
 	ErrListsClosed   Refusal = "Les listes sont fermées."
 	ErrListSent      Refusal = "Ta liste est envoyée. Rouvre-la pour la modifier."
 	ErrListPartial   Refusal = "Il manque des morceaux dans ta liste."
+	ErrSongPartial   Refusal = "Donne le titre et l'artiste."
 	ErrUnknownTheme  Refusal = "Ce thème n'est plus dans la partie."
 	ErrTooFewPlayers Refusal = "Il faut au moins 3 joueurs."
 	ErrNotReady      Refusal = "Tout le monde n'est pas prêt."

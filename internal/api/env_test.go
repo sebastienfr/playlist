@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,10 +48,20 @@ type fakeSpotify struct {
 	*spotify.Client
 	played  chan string
 	refused error
+	// Once down, any use of a track is recorded in reached.
+	down, reached atomic.Bool
+}
+
+func (f *fakeSpotify) use() error {
+	if f.down.Load() {
+		f.reached.Store(true)
+		return spotify.ErrBusy
+	}
+	return nil
 }
 
 func (f *fakeSpotify) Track(_ context.Context, id string) (game.Track, error) {
-	return game.Track{ID: id, Title: "Titre " + id, Artist: "Artiste", Cover: "cover"}, nil
+	return game.Track{ID: id, Title: "Titre " + id, Artist: "Artiste", Cover: "cover"}, f.use()
 }
 
 func (f *fakeSpotify) Search(context.Context, string) ([]game.Track, error) {
@@ -60,6 +71,9 @@ func (f *fakeSpotify) Search(context.Context, string) ([]game.Track, error) {
 func (f *fakeSpotify) Connect(context.Context, string, string) error { return f.refused }
 
 func (f *fakeSpotify) Play(_ context.Context, host, device, id string) error {
+	if err := f.use(); err != nil {
+		return err
+	}
 	f.played <- host + " " + device + " " + id
 	return nil
 }

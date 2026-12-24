@@ -218,6 +218,8 @@ func (c *Client) do(req *http.Request, out any) error {
 		detail, _ := io.ReadAll(io.LimitReader(res.Body, maxErrorBody))
 		failure := &apiError{status: res.StatusCode, path: req.URL.Path, detail: string(detail)}
 		if res.StatusCode == http.StatusTooManyRequests {
+			// The wait is unpublished: the log is the only place to learn it.
+			failure.detail += " retry after " + res.Header.Get("Retry-After") + " s"
 			return errors.Join(ErrBusy, failure)
 		}
 		if (res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusBadRequest) && strings.Contains(req.URL.Path, "/tracks/") {

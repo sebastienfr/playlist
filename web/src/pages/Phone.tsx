@@ -5,10 +5,11 @@ import { useGame } from '../live'
 import { base64, squarePhoto } from '../photo'
 import { nameOf, namesOf, outcome, place, plural, verdict, voteCount, winner } from '../rules'
 import type { Me, Phase, Track, View } from '../types'
-import { Offline, Podium, Problem, Rank, useAction, Rules } from '../ui'
+import { Cover, Offline, Podium, Problem, Rank, useAction, Rules } from '../ui'
 
 const BAD_PHOTO = 'Photo illisible, reprends-la.'
 const MAX_NAME = 16
+const MAX_SONG = 100
 const TOP = 3
 const LINK = /spotify\.(com|link|app\.link)|^spotify:/
 
@@ -197,7 +198,7 @@ function List(props: SeatProps) {
         const track = pickOf(t)!
         return (
           <button key={t} className="item" onClick={() => setOpen(t)}>
-            <img src={track.cover} alt="" width="54" height="54" />
+            <Cover url={track.cover} size={54} />
             <span className="fill"><small>{t}</small>{track.title}, {track.artist}</span>
             <Tick />
           </button>
@@ -211,12 +212,15 @@ function List(props: SeatProps) {
 function Chooser({ view, theme, current, onChosen }: { view: View; theme: string; current?: Track; onChosen: () => void }) {
   const [text, setText] = useState('')
   const [found, setFound] = useState<Track[]>()
-  const { error, busy, run } = useAction()
+  const { error, setError, busy, run } = useAction()
   const card = useRef<HTMLElement>(null)
   useEffect(() => { card.current?.scrollIntoView({ block: 'nearest' }) }, [])
-  const pick = async (track: string) => {
-    if (await run(() => call('PUT', `${gamePath(view.code)}/pick`, { theme, track }))) onChosen()
+  // The song a player writes by hand, when Spotify does not find it or does not answer.
+  const [own, setOwn] = useState<{ title: string; artist: string }>()
+  const send = async (song: { track: string } | { title: string; artist: string }) => {
+    if (await run(() => call('PUT', `${gamePath(view.code)}/pick`, { theme, ...song }))) onChosen()
   }
+  const pick = (track: string) => send({ track })
   const search = async () => {
     if (LINK.test(text.trim())) return pick(text)
     await run(async () => {
@@ -229,21 +233,39 @@ function Chooser({ view, theme, current, onChosen }: { view: View; theme: string
     <section className="card sunny" ref={card}>
       <h2>{theme}</h2>
       {current && <p>Ton choix : <b>{current.title}, {current.artist}</b></p>}
-      <form className="search" onSubmit={e => { e.preventDefault(); void search() }}>
-        <label htmlFor="search">Titre, artiste ou lien Spotify</label>
-        <div className="line">
-          <input id="search" className="fill" value={text} type="search" enterKeyHint="search" autoComplete="off" maxLength={200} onChange={e => setText(e.target.value)} />
-          <button className="go icon" aria-label={LINK.test(text.trim()) ? 'Valider ce lien' : 'Chercher'} disabled={busy || !text.trim()}><Loupe /></button>
-        </div>
-      </form>
-      <Problem text={error} />
-      {found && !found.length && <p>Aucun résultat. Essaie avec le nom de l'artiste.</p>}
-      {found?.map(t => (
-        <button key={t.id} className="track" disabled={busy} onClick={() => void pick(t.id)}>
-          <img src={t.cover} alt="" width="52" height="52" />
-          <span><b>{t.title}</b><br />{t.artist}</span>
-        </button>
-      ))}
+      {own ? (
+        <form className="search" onSubmit={e => { e.preventDefault(); void send(own) }}>
+          <label>Titre
+            <input value={own.title} autoComplete="off" maxLength={MAX_SONG} onChange={e => setOwn({ ...own, title: e.target.value })} />
+          </label>
+          <label>Artiste
+            <input value={own.artist} autoComplete="off" maxLength={MAX_SONG} onChange={e => setOwn({ ...own, artist: e.target.value })} />
+          </label>
+          <p className="small">La télé affichera ce titre, mais ne jouera pas la musique.</p>
+          <Problem text={error} />
+          <button className="go" disabled={busy || !own.title.trim() || !own.artist.trim()}>Valider ce titre</button>
+          <button type="button" className="quiet" onClick={() => { setError(''); setOwn(undefined) }}>Chercher sur Spotify</button>
+        </form>
+      ) : (
+        <>
+          <form className="search" onSubmit={e => { e.preventDefault(); void search() }}>
+            <label htmlFor="search">Titre, artiste ou lien Spotify</label>
+            <div className="line">
+              <input id="search" className="fill" value={text} type="search" enterKeyHint="search" autoComplete="off" maxLength={200} onChange={e => setText(e.target.value)} />
+              <button className="go icon" aria-label={LINK.test(text.trim()) ? 'Valider ce lien' : 'Chercher'} disabled={busy || !text.trim()}><Loupe /></button>
+            </div>
+          </form>
+          <Problem text={error} />
+          {found && !found.length && <p>Aucun résultat. Essaie avec le nom de l'artiste.</p>}
+          {found?.map(t => (
+            <button key={t.id} className="track" disabled={busy} onClick={() => void pick(t.id)}>
+              <Cover url={t.cover} size={52} />
+              <span><b>{t.title}</b><br />{t.artist}</span>
+            </button>
+          ))}
+          <button className={error ? '' : 'quiet'} onClick={() => { setError(''); setOwn({ title: LINK.test(text) ? '' : text.trim(), artist: '' }) }}>Écrire le titre moi-même</button>
+        </>
+      )}
     </section>
   )
 }
