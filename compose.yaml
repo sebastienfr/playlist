@@ -1,0 +1,12 @@
+services:
+  firestore:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:593.0.0-emulators
+    command: >
+      gcloud emulators firestore start
+      --host-port=0.0.0.0:8080
+      --project=sebastienfr-playlist
+    environment:
+      # The emulator keeps every past version in memory; Java's default limit fills up after a day of tests.
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50
+    ports:
+      - "127.0.0.1:${EMULATOR_PORT:-8080}:8080"

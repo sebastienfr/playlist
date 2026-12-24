@@ -1,0 +1,8 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, --tag, $_IMAGE, .]
+    env: [DOCKER_BUILDKIT=1]
+images: [$_IMAGE]
+serviceAccount: projects/$PROJECT_ID/serviceAccounts/playlist-build@$PROJECT_ID.iam.gserviceaccount.com
+options:
+  logging: CLOUD_LOGGING_ONLY

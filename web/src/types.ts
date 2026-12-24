@@ -1,0 +1,39 @@
+export type Phase = 'setup' | 'lobby' | 'round' | 'reveal' | 'end'
+
+export interface Track { id: string; title: string; artist: string; cover: string }
+export interface Player { id: string; name: string; photo: string; ready: boolean; away: boolean; score?: number }
+export interface Round { index: number; total: number; theme: string; title: string; artist: string; choices: string[]; voted: string[] }
+export interface Vote { voter: string; choice: string }
+export interface Reveal { culprits: string[]; votes: Vote[]; found: number; gain: number }
+export interface Me { id: string; picks: { theme: string; track: Track }[]; submitted: boolean; vote: string }
+export interface Tv {
+  bank: string[]
+  length: number
+  progress: Record<string, number>
+  connected: string[]
+  seatRequests: string[]
+  trackId?: string
+  cover?: string
+  canRematch: boolean
+}
+export interface View {
+  code: string
+  title: string
+  phase: Phase
+  themes: string[]
+  players: Player[]
+  rounds: number
+  round?: Round
+  reveal?: Reveal
+  me?: Me
+  tv?: Tv
+  seatPending?: boolean
+  joinUrl?: string
+}
+export interface Summary { code: string; title: string; phase: Phase; players: number; createdAt: string; hasRecap: boolean }
+export interface Line { at: number; text: string }
+export interface HostInfo { login: string; spotify: boolean; sessions: Summary[] }
+export interface Recap extends Omit<Summary, 'players'> {
+  players: Player[]
+  rounds: { theme: string; track: Track; culprits: string[]; voters: number; found: number }[]
+}

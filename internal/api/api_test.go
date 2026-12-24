@@ -1,0 +1,298 @@
+package api
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/sebastienfr/playlist/internal/game"
+	"github.com/sebastienfr/playlist/internal/spotify"
+)
+
+func TestHostActionsNeedTheOwner(t *testing.T) {
+	e := newEnv(t)
+	owner, other := e.host("seb"), e.host("other")
+	path, players := e.lobby(owner, 3)
+	for _, action := range []string{
+		actionConfigure, actionTheme, actionOpen, actionSetup, actionStart, actionReveal, actionSkip, actionNext,
+		actionRemove, actionAside, actionBack, actionSeat, actionPlay,
+	} {
+		for who, b := range map[string]*browser{"anonymous": e.browser(), "player": players[0]} {
+			if status, _ := b.call("POST", path+"/host/"+action, m{}); status != http.StatusUnauthorized {
+				t.Errorf("%s %s: %d", who, action, status)
+			}
+		}
+		if status, _ := other.call("POST", path+"/host/"+action, m{}); status != http.StatusNotFound {
+			t.Errorf("other host %s: %d", action, status)
+		}
+	}
+	for _, call := range [][2]string{{"DELETE", path}, {"GET", path + "/recap"}, {"GET", path + "/events?as=tv"}} {
+		e.browser().refused(http.StatusUnauthorized, call[0], call[1], nil)
+		other.refused(http.StatusNotFound, call[0], call[1], nil)
+	}
+	if list := other.ok("GET", "/api/host", nil); strings.Contains(list, "Noël") {
+		t.Errorf("another host sees the session: %s", list)
+	}
+	owner.refused(http.StatusNotFound, "POST", path+"/host/unknown", m{})
+}
+
+func TestPlayerActionsNeedASeat(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path, _ := e.lobby(host, 3)
+	stranger := e.browser()
+	theme := e.game(path).Themes[0]
+	stranger.refused(http.StatusForbidden, "PUT", path+"/pick", m{"theme": theme, "track": trackID(1)})
+	stranger.refused(http.StatusForbidden, "GET", path+"/search?q=abba", nil)
+	stranger.refused(http.StatusForbidden, "POST", path+"/submit", nil)
+	stranger.refused(http.StatusForbidden, "PUT", path+"/photo", smallJPEG())
+	stranger.refused(http.StatusForbidden, "POST", path+"/vote", m{"round": 0, "choice": "x"})
+	stranger.refused(http.StatusNotFound, "GET", "/api/games/ZZZZZZ", nil)
+	stranger.ok("GET", strings.ToLower(path), nil)
+}
+
+func TestCrossSitePostIsRefused(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	req, _ := http.NewRequest("POST", e.srv.URL+"/api/games", strings.NewReader(`{}`))
+	req.Header.Set("Origin", "https://evil.example")
+	res, err := host.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("status %d", res.StatusCode)
+	}
+}
+
+func TestDuplicatePickIsNotRevealed(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path, players := e.lobby(host, 2)
+	theme := e.game(path).Themes[0]
+	players[0].ok("POST", path+"/reopen", nil)
+	fresh := players[0].ok("PUT", path+"/pick", m{"theme": theme, "track": trackID(999)})
+	taken := players[0].ok("PUT", path+"/pick", m{"theme": theme, "track": trackID(10)})
+	if fresh != taken {
+		t.Errorf("answers differ: %q, %q", fresh, taken)
+	}
+}
+
+func TestSeatRecovery(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path, players := e.lobby(host, 3)
+	host.ok("POST", path+"/host/start", m{})
+	newPhone := e.browser()
+	newPhone.refused(http.StatusConflict, "POST", path+"/join", m{"name": "Joueur 1"})
+	newPhone.ok("POST", path+"/seat", m{"name": "joueur 1"})
+	live := newPhone.watch(path + "/events")
+	waiting, data := live.until("a pending request", func(v event) bool { return v.SeatPending })
+	if waiting.Me != nil || strings.Contains(data, `"`+trackID(10)+`"`) {
+		t.Errorf("a waiting phone sees the seat: %s", data)
+	}
+	id := e.game(path).Players[1].ID
+	tv := host.watch(path + "/events?as=tv")
+	tv.until("the request", func(v event) bool { return len(v.TV.SeatRequests) == 1 && v.TV.SeatRequests[0] == id })
+	host.ok("POST", path+"/host/seat", m{"player": id, "accept": true})
+	mine, _ := live.until("the seat", func(v event) bool { return v.Me != nil })
+	if mine.Me.ID != id || len(mine.Me.Picks) != game.ThemeCount {
+		t.Errorf("seat %+v", mine.Me)
+	}
+	choice := mine.Round.Choices[0]
+	newPhone.ok("POST", path+"/vote", m{"round": 0, "choice": choice})
+	players[1].refused(http.StatusForbidden, "POST", path+"/vote", m{"round": 0, "choice": choice})
+}
+
+func TestRestartKeepsTheRound(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path, players := e.lobby(host, 4)
+	host.ok("POST", path+"/host/start", m{})
+	choice := e.game(path).Deck[0].Choices[0]
+	players[0].ok("POST", path+"/vote", m{"round": 0, "choice": choice})
+	voted := func(v event) bool { return v.Round != nil && len(v.Round.Voted) == 1 }
+	phone := players[0].watch(path + "/events")
+	_, before := phone.until("the vote", voted)
+
+	e.halt()
+	for range phone.events {
+	}
+	e.start()
+	_, after := players[0].watch(path+"/events").until("the vote after the restart", voted)
+	if before != after {
+		t.Errorf("views differ:\n%s\n%s", before, after)
+	}
+	players[1].ok("POST", path+"/vote", m{"round": 0, "choice": choice})
+	host.ok("POST", path+"/host/reveal", m{"round": 0})
+}
+
+func TestTwelvePlayersToThePodium(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path, players := e.lobby(host, 12)
+	tv := host.watch(path + "/events?as=tv")
+	phones := make([]*stream, len(players))
+	for i, p := range players {
+		phones[i] = p.watch(path + "/events")
+	}
+	tv.until("every phone connected", func(v event) bool { return v.JoinURL == "http://join.test/j/"+v.Code && len(v.TV.Connected) == 12 })
+
+	played := map[string]bool{}
+	for games, rounds := range []int{24, 24, 24} {
+		host.ok("POST", path+"/host/start", m{})
+		for k := range rounds {
+			v, _ := tv.until(fmt.Sprintf("game %d round %d", games, k), func(v event) bool { return v.Phase == game.PhaseRound && v.Round.Index == k })
+			if played[v.TV.TrackID] {
+				t.Fatalf("%s played twice", v.TV.TrackID)
+			}
+			played[v.TV.TrackID] = true
+			phone, _ := phones[k%12].until("the round", func(v event) bool { return v.Phase == game.PhaseRound && v.Round.Index == k })
+			// Players know their own picks; nothing else may name the track or the culprit.
+			phone.Me = nil
+			if data, _ := json.Marshal(phone); strings.Contains(string(data), `"`+v.TV.TrackID+`"`) || strings.Contains(string(data), "culprit") {
+				t.Fatalf("a phone learns too much: %s", data)
+			}
+			var wg sync.WaitGroup
+			for i, p := range players {
+				wg.Go(func() {
+					if status, body := p.call("POST", path+"/vote", m{"round": k, "choice": v.Round.Choices[(i+k)%6]}); status != http.StatusNoContent {
+						t.Errorf("vote: %d %s", status, body)
+					}
+				})
+			}
+			wg.Wait()
+			tv.until("every vote", func(v event) bool { return v.Round != nil && len(v.Round.Voted) == 12 })
+			host.ok("POST", path+"/host/reveal", m{"round": k})
+			host.refused(http.StatusConflict, "POST", path+"/host/reveal", m{"round": k})
+			tv.until("the reveal", func(v event) bool { return v.Reveal != nil && len(v.Reveal.Votes) == 11 })
+			host.ok("POST", path+"/host/next", m{"round": k})
+		}
+		tv.until("the podium", inPhase(game.PhaseEnd))
+	}
+	host.refused(http.StatusConflict, "POST", path+"/host/start", m{})
+	if recap := host.ok("GET", path+"/recap", nil); strings.Count(recap, `"theme"`) != 72 {
+		t.Errorf("recap has %d rounds, want 72", strings.Count(recap, `"theme"`))
+	}
+}
+
+func TestPhotos(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path := host.create()
+	host.ok("POST", path+"/host/open", m{})
+	p := e.browser()
+	p.refused(http.StatusBadRequest, "POST", path+"/join", m{"name": "Léa", "photo": base64.StdEncoding.EncodeToString([]byte("<svg/>"))})
+	p.ok("POST", path+"/join", m{"name": "Léa", "photo": base64.StdEncoding.EncodeToString(smallJPEG())})
+	first := e.game(path).Players[0].Photo
+	res, err := p.http.Get(e.srv.URL + path + "/photos/" + first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/jpeg" || res.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("photo: %d %v", res.StatusCode, res.Header)
+	}
+	p.refused(http.StatusBadRequest, "PUT", path+"/photo", []byte("not a photo"))
+	p.refused(http.StatusBadRequest, "PUT", path+"/photo", make([]byte, 1<<20))
+	p.ok("PUT", path+"/photo", smallJPEG())
+	second := e.game(path).Players[0].Photo
+	p.refused(http.StatusNotFound, "GET", path+"/photos/"+first, nil)
+	p.ok("GET", path+"/photos/"+second, nil)
+	p.refused(http.StatusNotFound, "GET", path+"/photos/..%2f..%2fx.jpg", nil)
+
+	live := p.watch(path + "/events")
+	live.until("the lobby", inPhase(game.PhaseLobby))
+	host.ok("DELETE", path, nil)
+	if data := <-live.events; data != "{}" {
+		t.Errorf("last event %s", data)
+	}
+	if left, _ := os.ReadDir(e.photos); len(left) != 0 {
+		t.Errorf("photos left: %v", left)
+	}
+	p.refused(http.StatusNotFound, "GET", path, nil)
+}
+
+func TestRemovedPlayerLosesTheSeat(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path, players := e.lobby(host, 3)
+	id := e.game(path).Players[2].ID
+	host.ok("POST", path+"/host/remove", m{"player": id})
+	players[2].refused(http.StatusForbidden, "POST", path+"/reopen", nil)
+	players[2].ok("POST", path+"/join", m{"name": "Joueur 2"})
+}
+
+func TestPlayStartsTheCurrentTrack(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path, players := e.lobby(host, 3)
+	host.refused(http.StatusConflict, "POST", path+"/host/play", m{"device": "tv"})
+	host.ok("POST", path+"/host/start", m{})
+	host.ok("POST", path+"/host/play", m{"device": "tv"})
+	if got, want := <-e.spotify.played, "seb tv "+e.game(path).Deck[0].Track.ID; got != want {
+		t.Errorf("played %q, want %q", got, want)
+	}
+	players[0].ok("POST", path+"/vote", m{"round": 0, "choice": e.game(path).Deck[0].Choices[0]})
+	host.ok("POST", path+"/host/reveal", m{"round": 0})
+	host.ok("POST", path+"/host/play", m{"device": "tv"})
+	<-e.spotify.played
+}
+
+func TestLyricsAreForTheTV(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path, players := e.lobby(host, 3)
+	host.refused(http.StatusConflict, "GET", path+"/lyrics", nil)
+	host.ok("POST", path+"/host/start", m{})
+	players[0].refused(http.StatusUnauthorized, "GET", path+"/lyrics", nil)
+	e.host("other").refused(http.StatusNotFound, "GET", path+"/lyrics", nil)
+	for k := range 6 {
+		title, want := e.game(path).Deck[k].Track.Title, "[]"
+		if title != "Titre "+trackID(0) {
+			want = `[{"at":1000,"text":"` + title + `"}]`
+		}
+		if got := strings.TrimSpace(host.ok("GET", path+"/lyrics", nil)); got != want {
+			t.Errorf("lyrics %s, want %s", got, want)
+		}
+		host.ok("POST", path+"/host/skip", m{"round": k})
+	}
+}
+
+func TestSpotifyReturn(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	location := func(b *browser, path string) string {
+		res, err := b.http.Get(e.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.Header.Get("Location")
+	}
+	state := func() string {
+		_, s, _ := strings.Cut(location(host, "/api/spotify/login?game=ABCDEF"), "&state=")
+		return s
+	}
+	if got := location(host, CallbackPath+"?code=x&state=wrong"); got != "/hote?spotify=expire" {
+		t.Errorf("without a request: %s", got)
+	}
+	if got := location(host, CallbackPath+"?code=x&state="+state()); got != "/ecran/ABCDEF" {
+		t.Errorf("connected: %s", got)
+	}
+	e.spotify.refused = spotify.ErrNotAllowed
+	if got := location(host, CallbackPath+"?code=x&state="+state()); got != "/ecran/ABCDEF?spotify=compte" {
+		t.Errorf("account not allowed: %s", got)
+	}
+	state()
+	if got := location(host, CallbackPath+"?code=x&state=forged"); got != "/ecran/ABCDEF?spotify=expire" {
+		t.Errorf("forged state: %s", got)
+	}
+	e.browser().refused(http.StatusUnauthorized, "GET", "/api/spotify/token", nil)
+}

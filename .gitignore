@@ -1,0 +1,28 @@
+# Build output
+/bin/
+/web/dist/
+!/web/dist/.gitkeep
+node_modules/
+*.test
+*.out
+*.tsbuildinfo
+
+# Local data and secrets
+/var/
+.env
+.env.*
+!.env.example
+mise.local.toml
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

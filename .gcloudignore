@@ -1,0 +1,7 @@
+#!include:.gitignore
+.git
+.claude
+docs
+infra
+fnox.toml
+fnox.local.toml

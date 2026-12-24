@@ -1,0 +1,72 @@
+# Délit de playlist
+
+A party game for 3 to 12 friends in one room. Everyone secretly picks one song per theme; on the evening the TV plays
+each song and the players vote on their phones for the culprit. The interface is in French.
+
+- The rules, the voice and the look are in [docs/game.md](docs/game.md); the technical decisions are in
+  [the plan](docs/plans/2026-12-24-1304-feat-party-game-plan.md), which wins where they differ.
+- One Go server with the React app inside, Firestore for the sessions, Cloud Storage for the photos, Spotify for the music.
+
+| Page | Who | What |
+|---|---|---|
+| `/` and `/j/CODE` | players, on their phone | join, list, vote |
+| `/hote` | host | sign in, sessions, Spotify connection |
+| `/ecran/CODE` | host's Mac, shown on the TV | the game and its controls |
+| `/bilan/CODE` | host | ranking and songs of a finished session |
+
+## Play locally
+
+Needs Go, Node, Docker and [fnox](https://fnox.jdx.dev) with `SPOTIFY_CLIENT_SECRET` set. `make help` lists every command.
+
+```sh
+make admin/create LOGIN=seb   # asks for a password
+make run/dev                  # http://127.0.0.1:13580/hote, this Mac only
+make run/lan                  # same, and phones on the home network can join
+```
+
+Always open the TV page on `127.0.0.1`, even with `run/lan`: Spotify only accepts that address, and its player refuses a
+plain HTTP address on the network. The QR code gives phones the network address by itself. Use Chrome.
+
+The local data lives in the Firestore emulator: `make docker/dev/down` erases it, accounts included.
+
+On the TV page, moving the mouse shows the controls. **Space** plays and pauses the song and its 30-second countdown, **Right Arrow** reveals, then goes to the
+next song. **Terminer la partie** goes straight to the ranking. **Joueurs** removes a player before the start, or sets one aside during the game.
+
+### Ports
+
+Each port is `PORT_BASE` plus its usual port: server +8080, Firestore emulator +8081, Vite +5173. The Spotify app expects
+the callback on port 13580, so `PORT_BASE` is 5500 here, set in `mise.local.toml`.
+
+## Spotify
+
+- The host needs a Premium account. Each other host must be added to the app's user list in the
+  [Spotify dashboard](https://developer.spotify.com/dashboard), which takes 5 people besides its owner.
+- Players need no account: the server searches with the app's own key.
+- Lyrics come from [LRCLIB](https://lrclib.net), free and without a key; the server sends it the song only. `make test/lyrics` asks it.
+- Spotify's developer policy forbids games. This one is for private use; the access could be withdrawn.
+
+## First deployment
+
+Terraform describes everything; nothing is applied automatically. As the owner of the `sebastienfr-playlist` project:
+
+```sh
+gcloud storage buckets create gs://sebastienfr-playlist-tfstate --project sebastienfr-playlist \
+  --location europe-west1 --uniform-bucket-level-access --public-access-prevention
+gcloud auth application-default login
+gcloud services enable cloudresourcemanager.googleapis.com serviceusage.googleapis.com --project sebastienfr-playlist
+cd infra/terraform && terraform init
+
+# Cloud Run refuses to start without the secret's value, so the secret comes first.
+terraform apply -target=google_secret_manager_secret.spotify
+(cd ../.. && fnox exec -- sh -c 'printf %s "$SPOTIFY_CLIENT_SECRET" |
+  gcloud secrets versions add spotify-client-secret --project sebastienfr-playlist --data-file=-')
+
+terraform apply    # read the plan first
+cd ../.. && make deploy
+go run ./cmd/playlist-admin create-host --login seb --prod
+```
+
+Then add the `spotify_redirect_uri` that Terraform prints to the Spotify app. Later releases only need `make deploy`.
+
+The game answers on `domain` (`infra/terraform/variables.tf`). Add the `dns_records` that Terraform prints at the
+registrar; Google then takes about 15 minutes, at worst a day, to issue the certificate.

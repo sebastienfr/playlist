@@ -1,0 +1,73 @@
+# The game
+
+What Délit de playlist is, how it plays and how it should feel. How it is built, and why, is in
+[the plan](plans/2026-12-24-1304-feat-party-game-plan.md).
+
+## The idea
+
+Friends gather in one room, in front of a TV, each with a phone. Everyone has secretly picked one song per theme, such as
+"Ta chanson inavouable". A song plays, and the room has to work out who picked it: that player is the culprit. The fun is
+in listening, accusing and explaining, so the app stays out of the way of the conversation.
+
+3 to 12 people play, the host included.
+
+## An evening
+
+1. **Before.** The host creates an evening, keeps 6 themes from the list or writes new ones, chooses how many songs each
+   player will be the culprit for (1 to 6), and opens it. Guests join with the code or the QR code, then fill their
+   list whenever they like.
+2. **Lobby.** The TV shows who is ready. The game can start with at least 3 players, once every list is sent.
+3. **Listening.** The song plays on the TV, with its lyrics when they are known. Everyone gets the same 6 names at most
+   and votes on their phone. A vote can be changed until the reveal, which comes after 30 seconds or when the host decides.
+4. **Reveal.** The TV names the culprit, who voted for whom, the points and the running scores. The music goes on while
+   the culprit explains the choice; nothing hurries them.
+5. **Ranking.** A podium, then a rematch with the songs not played yet, for those who want more.
+
+## Dealing the songs
+
+- Everyone is the culprit equally often. A shared song may add one turn.
+- Themes come up equally often, as far as the lists allow. The same theme or culprit twice in a row is avoided.
+- Two players with the same song for the same theme share one round: both are culprits, and either name is a right answer.
+  Nobody is warned while filling a list, since that would be a clue.
+- A song that was played does not come back for that theme in a rematch.
+
+## Points
+
+Only the votes of players who are not culprits count. Culprits vote too, to hide in the crowd, but earn nothing by it.
+
+| Who | When | Points |
+|---|---|---|
+| A voter | names a culprit | 2 |
+| A culprit | found by someone, but by half of the voters at most | 3 |
+| A culprit | found by more than half, but not by everyone | 1 |
+| A culprit | found by nobody, or by everyone | 0 |
+
+The best song is neither obvious nor impossible: it should make a few friends smile and mislead the others.
+
+## What must stay true
+
+- **The secret holds until the reveal.** No screen gives the culprit away, not even the host's, because the host plays too.
+- **The room comes first.** No points for speed, and the host can always wait, skip a song or finish early.
+- **Nobody is stuck.** Someone who leaves can be set aside, someone who lost their page can take their seat back, and
+  a missing photo, lyric or music player never stops the game.
+- **An update never interrupts** someone typing, nor the music.
+
+## Voice
+
+The interface is in French and says "tu". It plays at being a light police investigation: "coupable", "fausse piste",
+"explique-toi !". The words that matter for playing stay plain: "joueurs", "votes", "points". Messages say what to do next.
+
+## Look
+
+A record sleeve from a party long ago: a big vinyl, flat colours, thick dark outlines, no gradients.
+
+| Colour | Value | Used for |
+|---|---|---|
+| Coral | `#ff7a59` | background |
+| Plum | `#2b0d1e` | text and outlines |
+| Cream | `#fff4de` | cards |
+| Teal | `#006f73` | voting |
+| Sun | `#ffd23f` | selection and reveal |
+
+Titles are set in Shrikhand, everything else in Outfit. The TV screen is drawn at 1280 × 720 and scaled to fit; it must be
+readable from the sofa. The phone is held in one hand: one task per screen, large buttons.

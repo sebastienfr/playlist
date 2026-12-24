@@ -1,0 +1,648 @@
+package game
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const testHost = "host"
+
+func seeded(seed uint64) *rand.Rand { return rand.New(rand.NewPCG(seed, seed)) }
+
+func playerID(i int) string { return fmt.Sprintf("p%02d", i) }
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func refuse(t *testing.T, got error, want Refusal) {
+	t.Helper()
+	if !errors.Is(got, want) {
+		t.Fatalf("got %v, want %q", got, want)
+	}
+}
+
+func distinctTrack(player, theme int) string { return fmt.Sprintf("track-%d-%d", player, theme) }
+
+// lobby returns an open session where every player has sent a list.
+func lobby(t *testing.T, players, length int, track func(player, theme int) string) *Game {
+	t.Helper()
+	g := New("ABCDEF", testHost, "Noël", time.Unix(0, 0))
+	must(t, g.Configure(g.Themes, length))
+	must(t, g.Open())
+	for i := range players {
+		must(t, g.Join(playerID(i), fmt.Sprintf("Joueur %d", i), "token-"+playerID(i), ""))
+		for j, theme := range g.Themes {
+			id := track(i, j)
+			must(t, g.SetPick(playerID(i), theme, Track{ID: id, Title: "Titre " + id}))
+		}
+		must(t, g.Submit(playerID(i)))
+	}
+	return g
+}
+
+func started(t *testing.T, players, length int, seed uint64) *Game {
+	t.Helper()
+	g := lobby(t, players, length, distinctTrack)
+	must(t, g.Start(seeded(seed)))
+	return g
+}
+
+func (g *Game) culprits() []string { return g.Deck[g.Current].Culprits }
+
+func (g *Game) wrongChoice() string {
+	for _, id := range g.Deck[g.Current].Choices {
+		if !slices.Contains(g.culprits(), id) {
+			return id
+		}
+	}
+	return ""
+}
+
+// voteWith makes found innocents point at the culprit and missed ones elsewhere.
+func (g *Game) voteWith(t *testing.T, found, missed int) {
+	t.Helper()
+	for _, p := range g.Players {
+		if slices.Contains(g.culprits(), p.ID) {
+			continue
+		}
+		switch {
+		case found > 0:
+			must(t, g.Vote(p.ID, g.Current, g.culprits()[0]))
+			found--
+		case missed > 0:
+			must(t, g.Vote(p.ID, g.Current, g.wrongChoice()))
+			missed--
+		}
+	}
+}
+
+func TestScoringTable(t *testing.T) {
+	tests := []struct {
+		name                string
+		found, missed, gain int
+	}{
+		{"nobody finds", 0, 11, 0},
+		{"one finds", 1, 10, 3},
+		{"just under half", 5, 6, 3},
+		{"exactly half", 5, 5, 3},
+		{"just over half", 6, 5, 1},
+		{"all but one", 10, 1, 1},
+		{"everyone finds", 11, 0, 0},
+		{"a single voter finds", 1, 0, 0},
+		{"a single voter misses", 0, 1, 0},
+		{"absent voters do not count", 2, 2, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := started(t, 12, FullLength, 1)
+			g.voteWith(t, tt.found, tt.missed)
+			culprit := g.culprits()[0]
+			must(t, g.Vote(culprit, g.Current, culprit))
+			must(t, g.Reveal())
+			if got := g.Scores[culprit]; got != tt.gain {
+				t.Errorf("culprit scores %d, want %d", got, tt.gain)
+			}
+			total := 0
+			for id, s := range g.Scores {
+				if id != culprit {
+					total += s
+				}
+			}
+			if total != 2*tt.found {
+				t.Errorf("voters score %d, want %d", total, 2*tt.found)
+			}
+			if n := len(g.Results[0].Votes); n != tt.found+tt.missed {
+				t.Errorf("%d votes counted, want %d", n, tt.found+tt.missed)
+			}
+		})
+	}
+}
+
+func TestOnlyCulpritVoted(t *testing.T) {
+	g := started(t, 3, ShortLength, 1)
+	culprit := g.culprits()[0]
+	must(t, g.Vote(culprit, 0, g.wrongChoice()))
+	must(t, g.Reveal())
+	for id, s := range g.Scores {
+		if s != 0 {
+			t.Errorf("%s scores %d", id, s)
+		}
+	}
+}
+
+func TestSharedTrackScoresAllCulprits(t *testing.T) {
+	g := lobby(t, 5, ShortLength, func(p, theme int) string {
+		if p < 2 {
+			return fmt.Sprintf("shared-%d", theme)
+		}
+		return distinctTrack(p, theme)
+	})
+	must(t, g.Start(seeded(3)))
+	for g.Phase == PhaseRound && len(g.culprits()) == 1 {
+		must(t, g.Skip(seeded(1)))
+	}
+	if g.Phase != PhaseRound {
+		t.Fatal("no shared round dealt")
+	}
+	both := g.culprits()
+	voters := []string{playerID(2), playerID(3), playerID(4)}
+	must(t, g.Vote(voters[0], g.Current, both[0]))
+	must(t, g.Vote(voters[1], g.Current, both[1]))
+	must(t, g.Vote(voters[2], g.Current, g.wrongChoice()))
+	must(t, g.Reveal())
+	want := map[string]int{both[0]: 1, both[1]: 1, voters[0]: 2, voters[1]: 2, voters[2]: 0}
+	if !maps.Equal(g.Scores, want) {
+		t.Errorf("scores %v, want %v", g.Scores, want)
+	}
+}
+
+func TestFullDeal(t *testing.T) {
+	for seed := range uint64(30) {
+		g := started(t, 12, FullLength, seed)
+		if len(g.Deck) != 24 {
+			t.Fatalf("%d rounds, want 24", len(g.Deck))
+		}
+		turns, themes := map[string]int{}, map[string]int{}
+		for _, r := range g.Deck {
+			themes[r.Theme]++
+			for _, id := range r.Culprits {
+				turns[id]++
+			}
+			if len(r.Choices) != MaxChoices || !slices.Contains(r.Choices, r.Culprits[0]) {
+				t.Fatalf("choices %v for %v", r.Choices, r.Culprits)
+			}
+			if len(slices.Compact(slices.Sorted(slices.Values(r.Choices)))) != MaxChoices {
+				t.Fatalf("repeated choice in %v", r.Choices)
+			}
+		}
+		for id, n := range turns {
+			if n != 2 {
+				t.Errorf("seed %d: %s is culprit %d times", seed, id, n)
+			}
+		}
+		counts := slices.Sorted(maps.Values(themes))
+		if counts[len(counts)-1]-counts[0] > 1 || len(counts) != ThemeCount {
+			t.Errorf("seed %d: themes unbalanced: %v", seed, themes)
+		}
+		if c := orderCost(g.Deck); c != 0 {
+			t.Errorf("seed %d: consecutive rounds repeat a theme or culprit (cost %d)", seed, c)
+		}
+	}
+}
+
+func TestEveryLengthGivesEqualTurns(t *testing.T) {
+	for length := ShortLength; length <= LongLength; length++ {
+		g := lobby(t, 12, length, distinctTrack)
+		must(t, g.Start(seeded(uint64(length))))
+		turns := map[string]int{}
+		for _, r := range g.Deck {
+			turns[r.Culprits[0]]++
+		}
+		if g.Length != length || len(g.Deck) != 12*length || len(turns) != 12 {
+			t.Fatalf("length %d: %d rounds, turns %v", length, len(g.Deck), turns)
+		}
+		for id, n := range turns {
+			if n != length {
+				t.Errorf("length %d: %s is culprit %d times", length, id, n)
+			}
+		}
+	}
+	g := New("CODE22", "host", "", time.Now())
+	must(t, g.Configure(nil, LongLength+1))
+	if g.Length != FullLength {
+		t.Errorf("length %d accepted", g.Length)
+	}
+}
+
+func TestThreePlayersOfferThreeNames(t *testing.T) {
+	g := started(t, 3, ShortLength, 1)
+	for _, r := range g.Deck {
+		if len(r.Choices) != 3 {
+			t.Errorf("choices %v", r.Choices)
+		}
+	}
+}
+
+func TestSimulatedEveningsNeverReplay(t *testing.T) {
+	for players := MinPlayers; players <= MaxPlayers; players++ {
+		for _, length := range []int{ShortLength, FullLength} {
+			t.Run(fmt.Sprintf("%d players length %d", players, length), func(t *testing.T) {
+				rnd := seeded(uint64(players))
+				g := lobby(t, players, length, func(p, theme int) string {
+					if p < 3 && theme%2 == 0 {
+						return fmt.Sprintf("shared-%d", theme)
+					}
+					return distinctTrack(p, theme)
+				})
+				played := map[string]bool{}
+				for games := 0; ; games++ {
+					if err := g.Start(rnd); err != nil {
+						refuse(t, err, ErrAllPlayed)
+						break
+					}
+					if games > ThemeCount*MaxPlayers {
+						t.Fatal("rematches never run out")
+					}
+					for g.Phase != PhaseEnd {
+						r := g.Deck[g.Current]
+						key := r.Theme + "|" + r.Track.ID
+						if played[key] {
+							t.Fatalf("%s played twice", key)
+						}
+						played[key] = true
+						for _, p := range g.Players {
+							must(t, g.Vote(p.ID, g.Current, r.Choices[rnd.IntN(len(r.Choices))]))
+						}
+						must(t, g.Reveal())
+						must(t, g.Next(seeded(1)))
+					}
+				}
+				if want := players*ThemeCount - 2*3; len(played) != want {
+					t.Errorf("%d distinct rounds, want %d", len(played), want)
+				}
+				if g.canRematch() {
+					t.Error("offers a rematch with nothing left")
+				}
+			})
+		}
+	}
+}
+
+func TestVoteRules(t *testing.T) {
+	g := started(t, 12, FullLength, 1)
+	voter := g.wrongChoice()
+	outsider := ""
+	for _, p := range g.Players {
+		if !slices.Contains(g.Deck[0].Choices, p.ID) {
+			outsider = p.ID
+		}
+	}
+	refuse(t, g.Reveal(), ErrNoVote)
+	refuse(t, g.Vote(voter, 0, outsider), ErrBadChoice)
+	refuse(t, g.Vote(voter, 1, voter), ErrVoteClosed)
+	refuse(t, g.Vote("ghost", 0, voter), ErrUnknownPlayer)
+	refuse(t, g.Next(seeded(1)), ErrNotRevealed)
+	must(t, g.Vote(voter, 0, g.wrongChoice()))
+	must(t, g.Vote(voter, 0, g.culprits()[0]))
+	must(t, g.Reveal())
+	if g.Scores[voter] != 2 {
+		t.Error("the last vote must win")
+	}
+	refuse(t, g.Vote(voter, 0, voter), ErrVoteClosed)
+	refuse(t, g.Reveal(), ErrNoRound)
+	refuse(t, g.Skip(seeded(1)), ErrNoRound)
+}
+
+func TestSkipGivesNoPoints(t *testing.T) {
+	g := started(t, 4, ShortLength, 1)
+	g.voteWith(t, 2, 1)
+	must(t, g.Skip(seeded(1)))
+	for id, s := range g.Scores {
+		if s != 0 {
+			t.Errorf("%s scores %d", id, s)
+		}
+	}
+	if len(g.Votes) != 0 || g.Current != 1 {
+		t.Errorf("round %d keeps votes %v", g.Current, g.Votes)
+	}
+}
+
+func TestStartRequiresReadyPlayers(t *testing.T) {
+	refuse(t, lobby(t, 2, FullLength, distinctTrack).Start(seeded(1)), ErrTooFewPlayers)
+	g := lobby(t, 3, FullLength, distinctTrack)
+	must(t, g.Reopen(playerID(1)))
+	refuse(t, g.Start(seeded(1)), ErrNotReady)
+	must(t, g.Remove(playerID(1)))
+	refuse(t, g.Start(seeded(1)), ErrTooFewPlayers)
+}
+
+func TestJoinRules(t *testing.T) {
+	g := New("ABCDEF", testHost, "", time.Unix(0, 0))
+	refuse(t, g.Join("a", "Léa", "t", ""), ErrNotOpen)
+	must(t, g.Open())
+	must(t, g.Join("a", "  Léa ", "t", ""))
+	refuse(t, g.Join("b", "LÉA", "u", ""), ErrNameTaken)
+	refuse(t, g.Join("b", "  ", "u", ""), ErrNameMissing)
+	for i := range MaxPlayers - 1 {
+		must(t, g.Join(playerID(i), playerID(i), playerID(i), ""))
+	}
+	refuse(t, g.Join("z", "Zoé", "z", ""), ErrFull)
+	must(t, g.Remove("a"))
+	must(t, g.Join("b", "Léa", "u", ""))
+	refuse(t, started(t, 3, ShortLength, 1).Join("z", "Zoé", "z", ""), ErrJoinClosed)
+}
+
+func TestListRules(t *testing.T) {
+	g := New("ABCDEF", testHost, "", time.Unix(0, 0))
+	must(t, g.Open())
+	must(t, g.Join("a", "Léa", "t", ""))
+	refuse(t, g.Submit("a"), ErrListPartial)
+	refuse(t, g.SetPick("a", "Autre", Track{ID: "x"}), ErrUnknownTheme)
+	for _, th := range g.Themes {
+		must(t, g.SetPick("a", th, Track{ID: "x"}))
+		must(t, g.SetPick("a", th, Track{ID: "y"}))
+	}
+	if len(g.Players[0].Picks) != ThemeCount {
+		t.Fatalf("%d picks", len(g.Players[0].Picks))
+	}
+	must(t, g.Submit("a"))
+	refuse(t, g.SetPick("a", g.Themes[0], Track{ID: "z"}), ErrListSent)
+}
+
+func TestThemeChangeReopensList(t *testing.T) {
+	g := lobby(t, 3, FullLength, distinctTrack)
+	must(t, g.BackToSetup())
+	refuse(t, g.Submit(playerID(0)), ErrListsClosed)
+	must(t, g.Configure(append(slices.Clone(g.Themes[:5]), "Un thème à nous"), FullLength))
+	must(t, g.Open())
+	v := g.PhoneView("token-" + playerID(0))
+	if len(v.Me.Picks) != 5 || v.Me.Submitted || v.Players[0].Ready {
+		t.Errorf("list after a theme change: %d picks, submitted %v", len(v.Me.Picks), v.Me.Submitted)
+	}
+}
+
+func TestConfigure(t *testing.T) {
+	g := New("ABCDEF", testHost, "", time.Unix(0, 0))
+	refuse(t, g.Configure(g.Bank[:7], FullLength), ErrTooManyThemes)
+	must(t, g.Configure(g.Bank[:5], ShortLength))
+	refuse(t, g.Open(), ErrThemeCount)
+	must(t, g.AddTheme("  À   nous "))
+	if g.Themes[5] != "À nous" || g.Length != ShortLength {
+		t.Errorf("themes %v, length %d", g.Themes, g.Length)
+	}
+	must(t, g.AddTheme("Encore un"))
+	if len(g.Themes) != ThemeCount || !slices.Contains(g.Bank, "Encore un") {
+		t.Error("a seventh theme must only join the bank")
+	}
+	must(t, g.Open())
+	refuse(t, g.Configure(g.Themes, FullLength), ErrNotInSetup)
+}
+
+func TestSeatRequest(t *testing.T) {
+	g := started(t, 3, ShortLength, 1)
+	refuse(t, g.RequestSeat("Inconnu", "new"), ErrNoSeat)
+	must(t, g.RequestSeat("joueur 1", "stranger"))
+	must(t, g.AnswerSeat(playerID(1), false))
+	if g.ByToken("stranger") != nil {
+		t.Fatal("a refused device got the seat")
+	}
+	must(t, g.RequestSeat("joueur 1", "new"))
+	refuse(t, g.RequestSeat("joueur 1", "thief"), ErrSeatPending)
+	if v := g.PhoneView("new"); v.Me != nil || !v.SeatPending {
+		t.Errorf("waiting device sees %+v", v)
+	}
+	must(t, g.AnswerSeat(playerID(1), true))
+	if v := g.PhoneView("new"); v.Me == nil || len(v.Me.Picks) != ThemeCount || v.SeatPending {
+		t.Error("the new device must find the seat and its picks")
+	}
+	if g.ByToken("token-"+playerID(1)) != nil {
+		t.Error("the old device keeps the seat")
+	}
+}
+
+func TestSetAside(t *testing.T) {
+	g := started(t, 12, FullLength, 5)
+	r := g.Deck[0]
+	culprit := r.Culprits[0]
+	voter := g.wrongChoice()
+	must(t, g.Vote(voter, 0, culprit))
+
+	must(t, g.SetAside(voter))
+	if len(g.Votes) != 0 {
+		t.Error("the vote of a player set aside still counts")
+	}
+	refuse(t, g.Vote(voter, 0, culprit), ErrSetAside)
+	must(t, g.SetAside(culprit))
+	if !slices.Equal(g.Deck[0].Choices, r.Choices) || !slices.Equal(g.Deck[0].Culprits, r.Culprits) {
+		t.Error("the current round must not change: it would point at the culprit")
+	}
+	if len(g.Deck) != 24 {
+		t.Error("the total must not move during the vote")
+	}
+	must(t, g.BringBack(voter))
+	must(t, g.Vote(voter, 0, culprit))
+	must(t, g.Reveal())
+	before := maps.Clone(g.Scores)
+	must(t, g.SetAside(voter))
+	if !maps.Equal(before, g.Scores) || len(g.Results[0].Votes) != 1 {
+		t.Error("setting aside after the reveal changed points already given")
+	}
+	must(t, g.Next(seeded(1)))
+	if len(g.Deck) != 24-3 {
+		t.Errorf("%d rounds left, want 21", len(g.Deck))
+	}
+	for _, later := range g.Deck[1:] {
+		if slices.Contains(later.Choices, voter) || slices.Contains(later.Choices, culprit) || len(later.Choices) != MaxChoices {
+			t.Fatalf("choices %v", later.Choices)
+		}
+	}
+}
+
+func TestReturningPlayerIsPlayedAgain(t *testing.T) {
+	g := started(t, 3, FullLength, 4)
+	away := g.wrongChoice()
+	must(t, g.SetAside(away))
+	must(t, g.Skip(seeded(1)))
+	for _, r := range g.Deck[1:] {
+		if slices.Contains(r.Choices, away) {
+			t.Fatal("a player set aside is still offered")
+		}
+	}
+	must(t, g.BringBack(away))
+	must(t, g.Skip(seeded(1)))
+	for _, r := range g.Deck[2:] {
+		if len(r.Choices) != 3 {
+			t.Errorf("choices %v after the return", r.Choices)
+		}
+	}
+}
+
+// A returning player must be a decoy as often as before, or their name would accuse them.
+func TestReturningPlayerIsAlsoADecoy(t *testing.T) {
+	offered, guilty := 0, 0
+	for seed := range uint64(200) {
+		g := started(t, 12, FullLength, seed)
+		away := playerID(0)
+		must(t, g.SetAside(away))
+		must(t, g.Skip(seeded(seed)))
+		must(t, g.BringBack(away))
+		must(t, g.Skip(seeded(seed)))
+		for _, r := range g.Deck[2:] {
+			if slices.Contains(r.Choices, away) {
+				offered++
+			}
+			if slices.Contains(r.Culprits, away) {
+				guilty++
+			}
+		}
+	}
+	if guilty != 0 || offered < 1000 {
+		t.Errorf("offered %d times, guilty %d times", offered, guilty)
+	}
+}
+
+func TestSkippedRematchKeepsTheRanking(t *testing.T) {
+	g := started(t, 4, ShortLength, 3)
+	g.voteWith(t, 1, 1)
+	must(t, g.Reveal())
+	must(t, g.Finish())
+	scores := maps.Clone(g.Scores)
+	must(t, g.Start(seeded(2)))
+	for g.Phase == PhaseRound {
+		must(t, g.Skip(seeded(1)))
+	}
+	if !maps.Equal(scores, g.Scores) {
+		t.Errorf("scores %v, want %v", g.Scores, scores)
+	}
+	if n := g.PhoneView("").Rounds; n != 1 {
+		t.Errorf("the ranking announces %d rounds, want 1", n)
+	}
+}
+
+func TestNoThemeLeftStaysReadable(t *testing.T) {
+	g := New("CODE22", "host", "", time.Now())
+	must(t, g.Configure(nil, FullLength))
+	for _, themes := range [][]string{g.Themes, nil} {
+		g.Themes = themes
+		data, err := json.Marshal(g.PhoneView(""))
+		must(t, err)
+		if !strings.Contains(string(data), `"themes":[]`) {
+			t.Errorf("view %s", data)
+		}
+	}
+}
+
+func TestFinishEarly(t *testing.T) {
+	g := started(t, 4, FullLength, 3)
+	refuse(t, lobby(t, 3, ShortLength, distinctTrack).Finish(), ErrNotPlaying)
+	g.voteWith(t, 1, 1)
+	must(t, g.Reveal())
+	must(t, g.Next(seeded(1)))
+	must(t, g.Finish())
+	if g.Phase != PhaseEnd || len(g.Deck) != 1 || len(g.Recap().Rounds) != 1 {
+		t.Fatalf("phase %s, %d rounds", g.Phase, len(g.Deck))
+	}
+	played := 0
+	for _, p := range g.Players {
+		for _, k := range p.Picks {
+			if k.Played {
+				played++
+			}
+		}
+	}
+	if played != 2 {
+		t.Errorf("%d picks used, want the 2 that were heard", played)
+	}
+
+	scores := maps.Clone(g.Scores)
+	must(t, g.Start(seeded(2)))
+	rec := g.Recap()
+	if !rec.HasRecap || len(rec.Rounds) != 1 {
+		t.Error("the rematch hides the finished game")
+	}
+	for _, p := range rec.Players {
+		if *p.Score != scores[p.ID] {
+			t.Errorf("%s has %d points in the recap, want %d", p.ID, *p.Score, scores[p.ID])
+		}
+	}
+	must(t, g.Finish())
+	if !maps.Equal(scores, g.Scores) {
+		t.Error("an abandoned rematch erased the ranking")
+	}
+}
+
+func TestSetAsideCoCulprit(t *testing.T) {
+	g := lobby(t, 5, ShortLength, func(p, theme int) string {
+		if p < 2 {
+			return fmt.Sprintf("shared-%d", theme)
+		}
+		return distinctTrack(p, theme)
+	})
+	rnd := seeded(1)
+	must(t, g.Start(rnd))
+	for i, r := range g.Deck {
+		if len(r.Culprits) == 2 {
+			g.Deck[0], g.Deck[i] = g.Deck[i], g.Deck[0]
+			g.Deck = append([]Round{g.Deck[1]}, append([]Round{g.Deck[0]}, g.Deck[2:]...)...)
+			break
+		}
+	}
+	rounds := len(g.Deck)
+	must(t, g.SetAside(playerID(0)))
+	must(t, g.Skip(rnd))
+	if len(g.Deck) != rounds || !slices.Equal(g.Deck[1].Culprits, []string{playerID(1)}) {
+		t.Errorf("deck %+v", g.Deck)
+	}
+}
+
+// Two games identical but for the culprit must give identical pages before the reveal.
+func TestViewsDoNotDependOnCulprit(t *testing.T) {
+	pages := func(g *Game) []string {
+		out := []string{}
+		add := func(v any) {
+			b, err := json.Marshal(v)
+			must(t, err)
+			out = append(out, string(b))
+		}
+		add(g.HostView(func(string) bool { return true }))
+		add(g.PhoneView(""))
+		add(g.Summary())
+		add(g.Recap())
+		for _, p := range g.Players {
+			add(g.PhoneView(p.TokenHash))
+		}
+		return out
+	}
+	a, b := started(t, 12, FullLength, 9), started(t, 12, FullLength, 9)
+	b.Deck[0].Culprits = []string{b.wrongChoice()}
+	for i := 1; i < len(b.Deck); i++ {
+		b.Deck[i].Culprits = []string{playerID(i % 12)}
+	}
+	for _, g := range []*Game{a, b} {
+		must(t, g.Vote(playerID(3), 0, g.Deck[0].Choices[0]))
+		must(t, g.SetAside(a.Deck[0].Culprits[0]))
+	}
+	pa, pb := pages(a), pages(b)
+	for i := range pa {
+		if pa[i] != pb[i] {
+			t.Errorf("page %d depends on the culprit:\n%s\n%s", i, pa[i], pb[i])
+		}
+	}
+	track := a.Deck[0].Track.ID
+	if !strings.Contains(pa[0], track) {
+		t.Error("the TV lacks the track to play")
+	}
+	for _, p := range a.Players {
+		b, err := json.Marshal(a.PhoneView(p.TokenHash).Round)
+		must(t, err)
+		if strings.Contains(string(b), `"`+track+`"`) {
+			t.Error("a phone receives the current track's identifier")
+		}
+	}
+}
+
+func TestRecapKeepsUnplayedPicksSecret(t *testing.T) {
+	g := started(t, 3, ShortLength, 2)
+	for g.Phase != PhaseEnd {
+		if n := len(g.Recap().Rounds); n != 0 {
+			t.Fatalf("recap shows %d rounds during the game", n)
+		}
+		g.voteWith(t, 1, 1)
+		must(t, g.Reveal())
+		must(t, g.Next(seeded(1)))
+	}
+	if n := len(g.Recap().Rounds); n != 3 {
+		t.Errorf("recap has %d rounds, want 3", n)
+	}
+}
