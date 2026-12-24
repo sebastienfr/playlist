@@ -13,7 +13,7 @@ in listening, accusing and explaining, so the app stays out of the way of the co
 
 ## An evening
 
-1. **Before.** The host creates an evening, keeps 6 themes from the list or writes new ones, chooses how many songs each
+1. **Before.** The host creates an evening, chooses 6 themes or writes new ones, which come back on the next evenings, chooses how many songs each
    player will be the culprit for (1 to 6), and opens it. Guests join with the code or the QR code, then fill their
    list whenever they like.
 2. **Lobby.** The TV shows who is ready. The game can start with at least 3 players, once every list is sent.
@@ -38,9 +38,11 @@ Only the votes of players who are not culprits count. Culprits vote too, to hide
 | Who | When | Points |
 |---|---|---|
 | A voter | names a culprit | 2 |
-| A culprit | found by someone, but by half of the voters at most | 3 |
-| A culprit | found by more than half, but not by everyone | 1 |
-| A culprit | found by nobody, or by everyone | 0 |
+| A culprit | found by at least one voter | 1 per voter misled |
+| A culprit | found by nobody | 0 |
+
+With 9 voters, a culprit found by 3 of them earns 6 points. Found by everyone, nobody is misled: 0 points. The gain grows with
+the room, so that hiding well stays worth it with many players. The phones and the TV explain these rules at any time.
 
 The best song is neither obvious nor impossible: it should make a few friends smile and mislead the others.
 
@@ -68,7 +70,7 @@ A record sleeve from a party long ago: a big vinyl, flat colours, thick dark out
 | Plum | `#2b0d1e` | text and outlines |
 | Cream | `#fff4de` | cards |
 | Teal | `#006f73` | voting |
-| Sun | `#ffd23f` | selection and reveal |
+| Sun | `#ffd23f` | the theme's label, selection and reveal |
 
 Titles are set in Shrikhand, everything else in Outfit. The TV screen is drawn at 1280 × 720 and scaled to fit; it must be
 readable from the sofa. The phone is held in one hand: one task per screen, large buttons.

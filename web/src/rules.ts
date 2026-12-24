@@ -1,6 +1,7 @@
 import type { Player, Reveal, View, Line } from './types'
 
 const NAMED_MISSING = 3
+export const FOUND_POINTS = 2
 
 export const plural = (n: number, one: string, many = one + 's') => `${n} ${n > 1 ? many : one}`
 
@@ -64,6 +65,13 @@ export function tally(choices: string[], reveal: Reveal) {
     .sort((a, b) => b.voters.length - a.voters.length)
 }
 
+/** The points this round gave to a player. */
+export function gainOf(reveal: Reveal, id: string): number {
+  if (reveal.culprits.includes(id)) return reveal.gain
+  const vote = reveal.votes.find(v => v.voter === id)
+  return vote && reveal.culprits.includes(vote.choice) ? FOUND_POINTS : 0
+}
+
 export interface Verdict { label: string; points: number; good: boolean }
 
 export function verdict(view: View): Verdict {
@@ -73,7 +81,7 @@ export function verdict(view: View): Verdict {
   const vote = reveal.votes.find(v => v.voter === me.id)
   if (!vote) return { label: "Tu n'as pas voté", points: 0, good: false }
   return reveal.culprits.includes(vote.choice)
-    ? { label: 'Bien vu', points: 2, good: true }
+    ? { label: 'Bien vu', points: FOUND_POINTS, good: true }
     : { label: 'Fausse piste', points: 0, good: false }
 }
 

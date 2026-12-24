@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocked, missing, nextStep, outcome, place, ranking, tally, verdict, voteCount, winner, sungLines } from './rules'
+import { blocked, missing, nextStep, outcome, place, ranking, tally, verdict, voteCount, winner, sungLines, gainOf } from './rules'
 import type { Player, Reveal, View } from './types'
 
 const names = ['Ana', 'Bob', 'Chloé', 'David', 'Emma', 'Farid']
@@ -33,9 +33,9 @@ describe('outcome', () => {
   it.each([
     [reveal(0, 5, 0), "Personne n'a trouvé : 0 point pour le coupable"],
     [reveal(5, 5, 0), 'Tout le monde a trouvé : 0 point pour le coupable'],
-    [reveal(1, 5, 3), '1 sur 5 a trouvé : 3 points pour Ana'],
+    [reveal(1, 5, 4), '1 sur 5 a trouvé : 4 points pour Ana'],
     [reveal(4, 5, 1), '4 sur 5 ont trouvé : 1 point pour Ana'],
-    [reveal(1, 3, 3, ['p0', 'p1']), '1 sur 3 a trouvé : 3 points chacun pour Ana et Bob'],
+    [reveal(1, 3, 2, ['p0', 'p1']), '1 sur 3 a trouvé : 2 points chacun pour Ana et Bob'],
   ])('%#', (r, text) => expect(outcome(players(0, 0, 0, 0, 0, 0), r)).toBe(text))
 })
 
@@ -91,4 +91,9 @@ it('follows the lyrics', () => {
   expect(sungLines(lines, 2000)).toEqual({ now: '', next: 'deux' })
   expect(sungLines(lines, 9000)).toEqual({ now: 'deux', next: '' })
   expect(sungLines([], 9000)).toEqual({ now: '', next: '' })
+})
+
+it('tells what each player gained', () => {
+  const reveal: Reveal = { culprits: ['a'], found: 1, gain: 1, votes: [{ voter: 'b', choice: 'a' }, { voter: 'c', choice: 'b' }] }
+  expect(['a', 'b', 'c', 'd'].map(id => gainOf(reveal, id))).toEqual([1, 2, 0, 0])
 })

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Avatar } from './drawings'
-import { place, ranking } from './rules'
+import { place, ranking, FOUND_POINTS } from './rules'
 import type { Link } from './live'
 import type { View } from './types'
 
@@ -45,13 +45,13 @@ export function SureButton({ sure, onSure, children, ...rest }: { sure: string; 
 export const Offline = ({ link }: { link: Link }) =>
   link === 'lost' ? <div className="off" role="status">Connexion perdue, nouvelle tentative…</div> : null
 
-export function Rank({ view, from = 0 }: { view: Pick<View, 'code' | 'players'>; from?: number }) {
+export function Rank({ view, from = 0, to, size = 36, self }: { view: Pick<View, 'code' | 'players'>; from?: number; to?: number; size?: number; self?: string }) {
   return (
     <ol className="rank">
-      {ranking(view.players).slice(from).map(p => (
-        <li key={p.id} className="line">
+      {ranking(view.players).slice(from, to).map(p => (
+        <li key={p.id} className={p.id === self ? 'line me' : 'line'}>
           <span className="place">{place(view.players, p)}</span>
-          <Avatar view={view} id={p.id} size={36} />
+          <Avatar view={view} id={p.id} size={size} />
           <span className="fill">{p.name}</span>
           <b>{p.score}</b>
         </li>
@@ -60,14 +60,44 @@ export function Rank({ view, from = 0 }: { view: Pick<View, 'code' | 'players'>;
   )
 }
 
-export function Podium({ view }: { view: View }) {
+const STEPS = { 1: 180, 2: 130, 3: 100 }
+const FACES = { 1: 92, 2: 74, 3: 74 }
+const TV_STEP = 1.75
+const TV_FACE = 1.45
+
+/** Tied players stand on steps of the same height. */
+export function Podium({ view, big }: { view: View; big?: boolean }) {
   const [first, second, third] = ranking(view.players)
-  const step = (player: typeof first, height: number, top = false) => player && (
-    <div key={player.id}>
-      <Avatar view={view} id={player.id} size={top ? 88 : 70} />
-      <b>{player.name}</b>
-      <div className={top ? 'step first' : 'step'} style={{ height }}><span className="n">{player.score}</span><br />points</div>
+  const step = (player: typeof first) => {
+    if (!player) return null
+    const rank = place(view.players, player) as keyof typeof STEPS
+    return (
+      <div key={player.id}>
+        <Avatar view={view} id={player.id} size={FACES[rank] * (big ? TV_FACE : 1)} />
+        <b>{player.name}</b>
+        <div className={rank === 1 ? 'step first' : 'step'} style={{ height: STEPS[rank] * (big ? TV_STEP : 1) }}>
+          <span className="n">{player.score}</span><br />{(player.score ?? 0) > 1 ? 'points' : 'point'}
+        </div>
+      </div>
+    )
+  }
+  return <div className={big ? 'podium big' : 'podium'}>{step(second)}{step(first)}{step(third)}</div>
+}
+
+/** How to play and to score, the same words for the players and the host. */
+export function Rules() {
+  return (
+    <div className="rules">
+      <p>Une chanson passe. Quelqu'un ici l'a choisie en secret : c'est le coupable. À toi de le trouver.</p>
+      <ul>
+        <li><b className="n">{FOUND_POINTS}</b><span>points si tu accuses le bon coupable.</span></li>
+        <li><b className="n">1</b><span>point par votant trompé, si c'est ton titre.</span></li>
+        <li><b className="n">0</b><span>si c'est ton titre et que personne ne te trouve.</span></li>
+      </ul>
+      <p><b>Exemple :</b> 9 personnes votent et 3 te trouvent. Tu en as trompé 6 : tu gagnes 6 points.</p>
+      <p>Choisis donc des titres qui te ressemblent un peu, sans te trahir.</p>
+      <p>C'est ton titre ? Vote quand même pour te cacher : ton vote ne compte pas.</p>
+      <p>Si deux joueurs ont pris la même chanson, les deux sont coupables. Accuser l'un ou l'autre est juste.</p>
     </div>
   )
-  return <div className="podium">{step(second, 130)}{step(first, 180, true)}{step(third, 100)}</div>
 }

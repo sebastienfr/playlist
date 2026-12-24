@@ -185,12 +185,48 @@ func (g *Game) Configure(themes []string, length int) error {
 	return nil
 }
 
+// CleanTheme gives a theme as it is stored.
+func CleanTheme(theme string) string { return clean(theme, maxThemeLength) }
+
+// AddOwn completes the bank with the themes the host wrote on earlier evenings.
+func (g *Game) AddOwn(themes []string) {
+	for _, t := range themes {
+		if len(g.Bank) < maxThemes && !slices.Contains(g.Bank, t) {
+			g.Bank = append(g.Bank, t)
+		}
+	}
+}
+
+// own lists the themes of the bank that the host wrote.
+func (g *Game) own() []string {
+	own := []string{}
+	for _, t := range g.Bank {
+		if !slices.Contains(defaultThemes, t) {
+			own = append(own, t)
+		}
+	}
+	return own
+}
+
+// ForgetTheme removes a theme the host wrote, chosen or not.
+func (g *Game) ForgetTheme(theme string) error {
+	if g.Phase != PhaseSetup {
+		return ErrNotInSetup
+	}
+	if !slices.Contains(g.own(), theme) {
+		return ErrUnknownTheme
+	}
+	is := func(t string) bool { return t == theme }
+	g.Bank, g.Themes = slices.DeleteFunc(g.Bank, is), slices.DeleteFunc(g.Themes, is)
+	return nil
+}
+
 // AddTheme adds a theme to the bank, and chooses it while there is room.
 func (g *Game) AddTheme(theme string) error {
 	if g.Phase != PhaseSetup {
 		return ErrNotInSetup
 	}
-	theme = clean(theme, maxThemeLength)
+	theme = CleanTheme(theme)
 	if theme == "" {
 		return ErrUnknownTheme
 	}

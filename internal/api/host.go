@@ -24,6 +24,7 @@ const (
 
 	actionConfigure = "configure"
 	actionTheme     = "theme"
+	actionForget    = "forget"
 	actionOpen      = "open"
 	actionSetup     = "setup"
 	actionStart     = "start"
@@ -171,6 +172,16 @@ func (a *API) handleHostAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.dropPhoto(r, dropped)
+	switch action {
+	case actionTheme:
+		err = a.Store.KeepTheme(r.Context(), host, game.CleanTheme(in.Theme))
+	case actionForget:
+		err = a.Store.ForgetTheme(r.Context(), host, in.Theme)
+	}
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
 	done(w)
 }
 
@@ -187,6 +198,8 @@ func hostAction(name string, in hostRequest) func(*game.Game) error {
 	switch name {
 	case actionConfigure:
 		return func(g *game.Game) error { return g.Configure(in.Themes, in.Length) }
+	case actionForget:
+		return func(g *game.Game) error { return g.ForgetTheme(in.Theme) }
 	case actionTheme:
 		return func(g *game.Game) error { return g.AddTheme(in.Theme) }
 	case actionOpen:

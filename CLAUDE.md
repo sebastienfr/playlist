@@ -10,4 +10,6 @@ Party game: Go server, React app embedded in the binary, Firestore, Cloud Storag
 - The TV must keep working without the Spotify player.
 - Port 13580 and `/callback` are registered in the Spotify app: do not change them.
 - The home network is served only by `make run/lan`; everything else listens on 127.0.0.1.
+- Tests and trial runs never call the internet: Spotify and the lyrics service are replaced by fakes. Spotify's quota is
+  shared with production.
 - Before committing: `make lint test test/web`.

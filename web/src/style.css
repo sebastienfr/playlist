@@ -4,7 +4,7 @@ body{margin:0;background:var(--coral);color:var(--ink);font:17px/1.4 Outfit,syst
 /* The disc overflows the phone: clipped here, it cannot widen the page. */
 #root{overflow-x:clip}
 /* svh, not dvh: nothing moves when the browser's address bar folds. */
-.page{min-height:100svh}.sun{background:var(--sun)}
+.page{min-height:100svh}.sun{background:var(--sun)}.teal{background:var(--teal)}
 h1,h2{font-family:Shrikhand,Georgia,serif;font-weight:400;line-height:1.06;margin:0;text-wrap:balance}
 h1{font-size:40px}h2{font-size:26px}p{margin:0}
 button,.btn{font:700 18px Outfit,system-ui,sans-serif;color:var(--ink);background:var(--paper);border:0;border-radius:14px;min-height:52px;padding:8px 20px;cursor:pointer;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
@@ -26,6 +26,12 @@ label{font-weight:600;display:block}label input,label select{margin-top:6px}
 .small{font-size:15px}.lead{font-size:18px}.centre{text-align:center}
 .line{display:flex;align-items:center;gap:12px}.fill{flex:1}.wrap{flex-wrap:wrap}.wrap>.fill{flex:1 1 240px}
 .push{margin-top:auto}
+/* The theme is what everyone looks for first: it stands out as a label. */
+.framed{background:var(--sun);border:5px solid var(--ink);border-radius:18px;align-self:stretch}
+.song{background:var(--ink);color:#fff;border-radius:18px;padding:10px 16px 12px;line-height:1.2;text-align:left}
+.song b,.song span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.song b{font-size:23px}.song span{-webkit-line-clamp:1;font-size:17px;color:var(--sun)}
+.icon{width:44px;min-height:44px;height:44px;padding:0;flex:none}
 .off{position:fixed;inset:auto 0 0;z-index:9;background:var(--ink);color:var(--paper);padding:12px;text-align:center}
 .spin{animation:turn 6s linear infinite;transform-origin:150px 150px}.still{animation-play-state:paused}
 @keyframes turn{to{transform:rotate(360deg)}}
@@ -41,7 +47,7 @@ label{font-weight:600;display:block}label input,label select{margin-top:6px}
 .phone{max-width:460px;margin:auto;min-height:100svh;padding:22px 20px 28px;display:flex;flex-direction:column;gap:16px;position:relative;overflow-y:clip;isolation:isolate}
 .phone>.cover{position:absolute;width:480px;top:-225px;left:calc(50% - 170px);z-index:-1}
 .phone>.title{font-size:52px;margin-top:232px}
-.phone>.theme{font-size:36px}.guilty{font-size:42px;text-align:center}
+.guilty{font-size:42px;text-align:center}
 .under{margin-top:-16px;padding:8px 18px}
 .code{font:700 30px Outfit,system-ui,sans-serif;letter-spacing:.2em;text-align:center;height:64px;text-transform:uppercase}
 .photo{display:flex;align-items:center;gap:16px}
@@ -59,14 +65,46 @@ label{font-weight:600;display:block}label input,label select{margin-top:6px}
 .search{display:flex;flex-direction:column;gap:12px}
 .track{justify-content:flex-start;text-align:left;gap:12px;font-weight:400;font-size:16px;padding:8px;background:var(--paper)}
 .track img{border-radius:8px;flex:none;background:var(--ink)}
-.vote{background:var(--teal);color:#fff;border-radius:30px 30px 0 0;margin:auto -20px -28px;padding:22px 20px 28px;display:flex;flex-direction:column;gap:14px}
-.vote .err{color:var(--sun)}
+.sheet{background:var(--paper);border-radius:30px 30px 0 0;margin:auto -20px -28px;padding:24px 22px 26px}
+.sheet,.sheet>form{display:flex;flex-direction:column;gap:14px}
+.sheet .card{padding:0}
+.tall{min-height:62px;font-size:20px}input.tall{font-weight:600;border-width:3px}
+.face{padding:0;min-height:0;border-radius:50%;background:none;border:3px solid var(--ink)}
+.search .icon{width:54px;height:50px}
+.item img{border-radius:8px;flex:none;background:var(--ink)}
+.ballotbox{color:#fff;gap:14px}
+.ballotbox header{background:var(--coral);color:var(--ink);margin:-22px -20px 4px;padding:20px 20px 18px;border-bottom:8px solid var(--ink);display:flex;flex-direction:column;gap:10px}
+.ballotbox .framed{font-size:29px;padding:10px 16px 12px}
+.ballotbox h2{font-size:30px}.ballotbox .err{color:var(--sun)}
+.verdictpage{align-items:center;text-align:center;gap:12px}.verdictpage .song{align-self:stretch;text-align:center}.verdictpage .faces .av{border:5px solid var(--ink)}
+.ranks{align-self:stretch;margin:auto -20px -28px;background:var(--ink);color:var(--paper);border-radius:30px 30px 0 0;padding:22px 24px 20px;display:flex;flex-direction:column;gap:6px;text-align:left}
+.ranks .quiet{color:var(--paper)}.ranks .rank .line{height:52px}
 .names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.names button{flex-direction:column;gap:6px;padding:10px 6px;border-radius:20px;border:4px solid var(--paper);overflow-wrap:anywhere}
+.names button{flex-direction:column;gap:6px;padding:10px 6px;border-radius:22px;border:5px solid var(--paper);overflow-wrap:anywhere;background:var(--paper)}
 .names [aria-pressed=true]{background:var(--sun);border-color:var(--ink)}
-@media (max-height:700px){.names .av{width:52px!important;height:52px!important}.names{gap:8px}.phone>.theme{font-size:30px}}
-.verdict{display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;border-radius:20px;padding:14px 20px;font-size:20px}
-.verdict.good{background:var(--teal)}.verdict span{font:400 32px Shrikhand,Georgia,serif}
+@media (max-height:740px){.names .av{width:54px!important;height:54px!important}.names{gap:8px}.ballotbox .framed{font-size:25px}}
+.verdict{align-self:stretch;display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;border-radius:22px;padding:14px 20px;text-align:left;font-size:22px}
+.verdict small{display:block;font-size:17px}
+.verdict.good{background:var(--teal)}.verdict span{font:400 58px/1 Shrikhand,Georgia,serif}
+/* The ranking is a stage: the podium stands on it, in front of the record. */
+.final{gap:8px;padding-top:26px}
+.final h1{font-size:44px}
+.phone.final>.cover{width:620px;top:170px;left:calc(50% - 310px)}
+.final .podium{padding-top:18px;gap:8px}
+.final .podium>div>b{color:var(--paper);font-size:18px;line-height:1.15}
+.final .podium .n{font-size:44px;line-height:1.1}.final .podium .av{border:4px solid var(--paper)}
+.final .ranks{flex:1 0 auto;margin-top:-8px;border-radius:0;padding-top:20px;gap:12px}
+.self{display:flex;align-items:center;gap:12px;background:var(--sun);color:var(--ink);border-radius:20px;padding:14px;font-size:16px;line-height:1.25}
+.self .fill b{font:400 clamp(20px,6.2vw,25px)/1.1 Shrikhand,Georgia,serif}
+.total{text-align:center}.total b{font:400 42px/1 Shrikhand,Georgia,serif}
+.ranks .me{background:#5a2a45;border-radius:14px;margin:0 -10px;padding:0 10px;font-weight:700}
+
+.rules{display:flex;flex-direction:column;gap:10px;font-size:16px;line-height:1.35;text-align:left}
+.rules ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.rules li{display:flex;align-items:center;gap:12px;font-weight:700}
+.rules .n{flex:none;width:44px;height:44px;border-radius:12px;background:var(--sun);color:var(--ink);font:400 26px/44px Shrikhand,Georgia,serif;text-align:center}
+.help{align-self:stretch;background:var(--paper);color:var(--ink);border-radius:18px;padding:0 16px}
+.help summary{min-height:48px;line-height:48px;font-weight:700;cursor:pointer;text-align:left}.help .rules{padding-bottom:16px}
 
 /* Host pages */
 .desk{max-width:760px;margin:auto;padding:32px 20px;display:flex;flex-direction:column;gap:16px}
@@ -81,38 +119,79 @@ label{font-weight:600;display:block}label input,label select{margin-top:6px}
 .col{flex:1;display:flex;flex-direction:column;gap:16px}.centred{justify-content:center;align-items:flex-start}
 .stage>.cover{position:absolute;width:780px;left:-190px;top:-20px}
 .beside{margin-left:570px;position:relative}
-.song{font-size:30px;line-height:1.25}
-/* The place left between the song and the votes: long lines are cut, never pushed over the votes. */
-.lyrics{flex:1 1 0;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:safe center;gap:6px}
-.lyrics p{font-size:22px;line-height:1.2;opacity:.75;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;flex:none}
-.lyrics .now{font-size:32px;font-weight:700;opacity:1;-webkit-line-clamp:2}
+.platter{position:absolute;left:-150px;top:-76px;width:760px;height:760px}
+.platter .cover{position:absolute;inset:24px;width:712px}
+.ring{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke:#d9573a;stroke-width:2.6}.ring .part{stroke:var(--sun);transition:stroke-dasharray .2s linear}
+.stage>.clock{position:absolute;left:500px;top:36px;width:116px;height:116px;border-radius:50%;background:var(--sun);display:grid;place-items:center;font-size:60px}
+.stage>.clock.last{background:var(--ink);color:var(--sun)}
+.held{position:absolute;left:500px;top:164px;width:116px;text-align:center;background:var(--ink);color:var(--paper);border-radius:12px;padding:6px 0;font-size:20px}
+.evidence{position:absolute;left:640px;right:36px;top:28px;bottom:44px;display:flex;flex-direction:column;gap:12px}
+.evidence.sung{bottom:176px}
+.stage .evidence .framed{font-size:50px;padding:12px 22px 16px}.stage .evidence .long{font-size:38px}.stage .evidence .short{font-size:64px}
+.evidence .song{padding:12px 24px 14px}.evidence .song b{font-size:38px;line-height:1.12}.evidence .song span{font-size:25px}
+.evidence .big{font-size:21px}.evidence .push .big{margin-bottom:6px}
+.lyrics{position:absolute;inset:auto 0 0;height:164px;padding:0 48px;background:var(--ink);color:var(--paper);display:flex;flex-direction:column;justify-content:center;gap:8px;text-align:center}
+.lyrics p{font-size:26px;line-height:1.2;min-height:1.2em;color:#ffb3a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lyrics .now{font-size:44px;font-weight:700;color:inherit}
+.lyrics .long{font-size:32px;white-space:normal;max-height:2.4em}
 .voters{gap:6px;flex-wrap:wrap}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips span,.chips button{font-size:17px;font-weight:400;border-radius:12px;padding:7px 13px;min-height:0}
 .chips span{border:2px solid var(--ink)}.chips button{background:#fff;min-height:44px}
 .chips [aria-pressed=true]{background:var(--teal);color:#fff;font-weight:600}
-.own{max-width:640px}.length p{margin:0 0 6px}.length .small{margin:6px 0 0}.length .chips button{width:52px;font-size:20px}.go.large{font-size:24px;min-height:68px;padding:0 36px}
-.join{gap:28px}.qr{width:230px;height:230px;background:#fff;border-radius:18px;flex:none}
-.bigcode{font:400 62px/1 Shrikhand,Georgia,serif;letter-spacing:.04em}.address{font-size:22px;font-weight:600;margin-top:12px}
-.themes{margin-top:8px}
-.wallcard{width:530px;border-radius:32px;padding:26px}
-.wall{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 8px;text-align:center}
-.wall>div{display:flex;flex-direction:column;align-items:center}.wall span{font-size:15px}.wall b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.culprit{flex:0 0 470px;margin-bottom:104px}.ballots{margin-bottom:104px}
-.scores{position:absolute;left:48px;right:48px;bottom:22px;display:flex;justify-content:center;gap:8px;list-style:none;margin:0;padding:0}
-.scores li{flex:1;max-width:130px;min-width:0;display:grid;grid-template-columns:44px 1fr;align-items:center;justify-items:start;column-gap:6px;background:var(--paper);border-radius:14px;padding:6px 8px}
-.scores span{grid-row:2;grid-column:1/3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}.scores b{grid-row:1;grid-column:2;font-size:24px}
-.clock{font:400 56px/1 Shrikhand,Georgia,serif;font-variant-numeric:tabular-nums}.clock.last{color:#fff}.card .clock{font-size:36px}.card .clock.last{color:var(--teal)}
-.card.wide{border-radius:32px;padding:26px 30px;gap:16px}
-.votes{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}
-.votes .name{font-size:20px;width:120px}.count{font-size:26px}
-.pill{display:inline-flex;gap:5px;background:var(--coral);border-radius:40px;padding:5px}.ok .pill{background:var(--teal)}
-.rest{width:500px;align-self:flex-start;gap:0;padding:14px 26px}
+.sleeve{width:520px;flex:none;background:var(--sun);border-radius:10px;padding:24px 30px;display:flex;flex-direction:column;gap:8px}
+.stage .sleeve h1{font-size:42px}.stage .sleeve h2,.reserve h2,.title[for]{font-size:24px;margin-top:6px}
+.sleeve p{font-size:18px}.sleeve ul{list-style:none;margin:0;padding:0}
+.sleeve li{display:flex;align-items:center;gap:10px;min-height:54px;border-bottom:2px solid var(--ink);font-size:19px;line-height:1.2;font-weight:700}
+.sleeve .free{font-weight:400;opacity:.75}.sleeve .icon{background:none}
+.title[for]{font:400 30px/1.1 Shrikhand,Georgia,serif;margin:0}
+.own{margin-top:8px}.own input{height:56px;font-size:19px;border-width:3px}.own button{min-height:56px}
+.stage .reserve h2{font-size:24px;margin:0}
+.reserve{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.mine{display:flex;background:#fff;border:0!important;padding:0!important}.mine .icon{background:none;padding:0}
+.launch{align-items:flex-end}.length{display:flex;flex-direction:column;gap:8px}
+.length .chips button{width:48px;padding:0;font-size:20px;font-weight:700}.go.large{font-size:22px;min-height:68px;padding:0 30px}
+.invite{width:512px;flex:none;display:flex;flex-direction:column;gap:16px}
+.stage .invite h1{font-size:54px}.invite p{font-size:23px;overflow-wrap:anywhere}
+.qr{width:290px;height:290px;background:#fff;border-radius:18px;flex:none}
+.bigcode{font:400 86px/1 Shrikhand,Georgia,serif;letter-spacing:.04em}
+.suspects{flex:1;background:var(--paper);margin:-44px -48px;padding:40px 40px 30px;display:flex;flex-direction:column;gap:22px}
+.stage .suspects h2{font-size:42px}
+.start{flex-wrap:wrap}.start .go{flex:1 1 100%;min-height:62px;font-size:21px}.start>:not(.go){font-size:15px;min-height:44px;padding:4px 10px}.start{gap:8px}.start>:not(.go,.sunny,.err){background:#fff}
+.wall{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 8px;text-align:center}.crowded{gap:12px 8px}
+.wall>div{display:flex;flex-direction:column;align-items:center;gap:2px;opacity:.75}.wall>.ready{opacity:1}
+.wall b{font-size:20px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wall span{font-size:16px;padding:0 10px}.wall .ready span{background:var(--teal);color:#fff;border-radius:9px}
+.mugshots{position:absolute;left:60px;top:44px;width:400px;display:flex}
+.mugshot{width:380px;padding:20px;background:var(--paper);transform:rotate(-4deg);display:flex;flex-direction:column;align-items:center;gap:10px}
+.mugshot>div{width:100%;aspect-ratio:1.1;overflow:hidden;background:var(--coral)}
+.mugshot .av{width:100%!important;height:auto!important;aspect-ratio:1;border-radius:0}
+.mugshot b{font:400 50px/1.1 Shrikhand,Georgia,serif;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.several{left:36px;width:460px;margin-top:40px}.several .mugshot{width:250px;padding:12px;flex:none}.several .mugshot+.mugshot{margin-left:-50px;margin-top:40px;transform:rotate(5deg)}.several .mugshot b{font-size:32px}
+.stamp{position:absolute;left:176px;top:276px;transform:rotate(7deg);background:var(--coral);border:5px solid var(--ink);padding:8px 20px 12px;font:400 44px/1.04 Shrikhand,Georgia,serif;white-space:nowrap}
+.several .stamp{left:90px;top:330px}
+.ballots{position:absolute;left:540px;right:40px;top:36px;display:flex;flex-direction:column;gap:7px}
+.stage .ballots h1{font-size:36px}.stage .ballots .several{font-size:30px;position:static;width:auto;margin:0}.soon{font-size:19px;white-space:nowrap}.soon .clock{font:700 28px Outfit,system-ui,sans-serif;display:inline-block;min-width:1.2em;text-align:right}
+.ballots .played{font-size:24px;line-height:1.25}.played small{display:block;font-size:18px;font-weight:600}.ballots>p{font-size:18px}
+.ballot{display:flex;align-items:center;gap:14px;min-height:54px;padding:0 16px;border:2px solid var(--ink);border-radius:16px;font-size:18px}
+.ballot.ok{background:var(--teal);border-color:var(--teal);color:#fff}.ballot .line{gap:5px}.ballot .name{font-size:22px;width:124px}.count{font-size:28px}
+.scores{position:absolute;inset:auto 0 0;height:138px;margin:0;padding:0 28px;list-style:none;background:var(--ink);color:var(--paper);display:flex;justify-content:center;align-items:center}
+.scores li{flex:1;max-width:130px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:17px;line-height:1.25}
+.scores span{max-width:96%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.scores b{font-size:25px}.scores i{font-style:normal;font-weight:700;font-size:18px;color:var(--sun);margin-left:5px}
+.clock{font:400 56px/1 Shrikhand,Georgia,serif;font-variant-numeric:tabular-nums}
+.won{left:-20px;top:200px;width:900px;height:900px}.won .cover{inset:0;width:900px}
+.stage .champion{position:absolute;left:48px;top:36px;width:740px;font-size:70px}
+.podium.big{position:absolute;left:80px;bottom:0;gap:12px;width:654px;font-size:20px}.podium.big>div>b{font-size:28px;color:var(--paper)}.podium.big .n{font-size:54px}
+.rest{position:absolute;right:0;top:0;bottom:0;width:440px;padding:34px 40px;background:var(--ink);color:var(--paper)}
+.rest .rank{margin-top:10px}.rest .rank .line{height:60px;font-size:22px;border-bottom:2px solid #5a2a45}.rest .rank b{font-size:24px}
 .controls{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 12px;width:max-content;max-width:1200px;background:var(--paper);border:3px solid var(--ink);border-radius:22px;padding:10px 14px;white-space:nowrap;transition:opacity .25s}
 .controls button:not(.go,.sunny),.controls .btn:not(.go,.sunny){background:#fff}
 .controls .wide{min-width:130px}
 .asleep:not(:focus-within){opacity:0;pointer-events:none}
 .panel{position:absolute;right:32px;top:32px;bottom:104px;width:480px;z-index:3;border:3px solid var(--ink)}
+.guide{left:32px;width:auto;bottom:128px;padding:24px 32px}.guide .people{display:grid;grid-template-columns:1.35fr 1fr;gap:40px}.guide .rules,.guide li{font-size:20px}
+.guide .host{align-self:start;background:var(--sun);border-radius:18px;padding:18px 22px}.guide .host ul{margin:10px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:10px;line-height:1.3}
 .people{overflow-y:auto;display:flex;flex-direction:column;gap:10px}
 .ask{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:620px;z-index:4;border:3px solid var(--ink);padding:28px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

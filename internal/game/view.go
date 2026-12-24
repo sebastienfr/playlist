@@ -63,6 +63,7 @@ type MeView struct {
 // TVView carries what only the host's screen needs.
 type TVView struct {
 	Bank         []string       `json:"bank"`
+	Own          []string       `json:"own"`
 	Length       int            `json:"length"`
 	Progress     map[string]int `json:"progress"`
 	Connected    []string       `json:"connected"`
@@ -96,7 +97,7 @@ func (g *Game) PhoneView(tokenHash string) View {
 func (g *Game) HostView(connected func(playerID string) bool) View {
 	v := g.base()
 	tv := &TVView{
-		Bank: g.Bank, Length: g.Length, Progress: map[string]int{}, Connected: []string{}, SeatRequests: []string{},
+		Bank: g.Bank, Own: g.own(), Length: g.Length, Progress: map[string]int{}, Connected: []string{}, SeatRequests: []string{},
 		CanRematch: g.canRematch(),
 	}
 	for i := range g.Players {

@@ -45,10 +45,10 @@ export function Avatar({ view, id, size, late }: { view: Pick<View, 'code' | 'pl
   )
 }
 
-export function Disc({ spin = true, colour = COLOURS[0], cover }: { spin?: boolean; colour?: string; cover?: string }) {
+export function Disc({ spin = true, colour = COLOURS[0], cover, bare }: { spin?: boolean; colour?: string; cover?: string; bare?: boolean }) {
   return (
     <svg className="cover" viewBox="0 0 300 300" aria-hidden="true">
-      <ellipse cx="158" cy="160" rx="138" ry="136" fill="#c94a30" />
+      {!bare && <ellipse cx="158" cy="160" rx="138" ry="136" fill="#c94a30" />}
       <g className={spin ? 'spin' : 'spin still'}>
         <circle cx="150" cy="150" r="138" fill="#2b0d1e" />
         <g fill="none" stroke="#5a2c46" strokeWidth="1.5">
@@ -58,15 +58,37 @@ export function Disc({ spin = true, colour = COLOURS[0], cover }: { spin?: boole
         <circle cx="150" cy="150" r="56" fill={colour} />
         {cover
           ? <><clipPath id="label"><circle cx="150" cy="150" r="56" /></clipPath><image href={cover} x="94" y="94" width="112" height="112" clipPath="url(#label)" /></>
-          : <path d="M150 94A56 56 0 0 1 206 150H150Z" fill="#00868a" />}
+          : !bare && <path d="M150 94A56 56 0 0 1 206 150H150Z" fill="#00868a" />}
         <circle cx="150" cy="150" r="7" fill="#ff7a59" />
       </g>
-      <circle cx="272" cy="38" r="20" fill="#fff4de" />
-      <path d="M272 38L262 160L214 206" fill="none" stroke="#fff4de" strokeWidth="9" strokeLinejoin="round" strokeLinecap="round" />
-      <rect x="198" y="196" width="30" height="17" rx="4" transform="rotate(-44 213 205)" fill="#fff4de" />
+      {!bare && (
+        <>
+          <circle cx="272" cy="38" r="20" fill="#fff4de" />
+          <path d="M272 38L262 160L214 206" fill="none" stroke="#fff4de" strokeWidth="9" strokeLinejoin="round" strokeLinecap="round" />
+          <rect x="198" y="196" width="30" height="17" rx="4" transform="rotate(-44 213 205)" fill="#fff4de" />
+        </>
+      )}
     </svg>
   )
 }
+
+const RING = 47
+
+/** The time left, as a band around the record. */
+export const Ring = ({ part }: { part: number }) => (
+  <svg className="ring" viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r={RING} />
+    <circle className="part" cx="50" cy="50" r={RING} pathLength="1" strokeDasharray={`${part} 1`} />
+  </svg>
+)
+
+export const Cross = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M5 5l14 14M19 5L5 19" /></svg>
+)
+
+export const Loupe = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg>
+)
 
 export const Tick = () => (
   <svg className="tick" aria-hidden="true" viewBox="0 0 24 24">

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -295,4 +296,25 @@ func TestSpotifyReturn(t *testing.T) {
 		t.Errorf("forged state: %s", got)
 	}
 	e.browser().refused(http.StatusUnauthorized, "GET", "/api/spotify/token", nil)
+}
+
+func TestOwnThemesComeBack(t *testing.T) {
+	const own = "Celle de nos vacances"
+	e := newEnv(t)
+	host, other := e.host("seb"), e.host("other")
+	first := host.create()
+	host.ok("POST", first+"/host/theme", m{"theme": "  " + own + " "})
+	bank := func(path string) []string { return e.game(path).Bank }
+	second := host.create()
+	if !slices.Contains(bank(second), own) {
+		t.Error("the next evening must offer the host's theme")
+	}
+	if slices.Contains(bank(other.create()), own) {
+		t.Error("another host must not see it")
+	}
+	host.ok("POST", second+"/host/forget", m{"theme": own})
+	if slices.Contains(bank(second), own) || slices.Contains(bank(host.create()), own) {
+		t.Error("a forgotten theme must not come back")
+	}
+	host.refused(http.StatusConflict, "POST", second+"/host/forget", m{"theme": bank(second)[0]})
 }

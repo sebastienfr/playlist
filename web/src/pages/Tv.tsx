@@ -1,12 +1,12 @@
 import qrcode from 'qrcode-generator'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { call, gamePath } from '../api'
-import { Avatar, COLOURS, Disc } from '../drawings'
+import { Avatar, COLOURS, Cross, Disc, Ring } from '../drawings'
 import { useGame } from '../live'
 import { useMusic } from '../music'
-import { blocked, missing, nameOf, namesOf, nextStep, outcome, plural, ranking, sungLines, tally, voteCount, winner } from '../rules'
+import { blocked, gainOf, missing, nameOf, namesOf, nextStep, outcome, plural, ranking, sungLines, tally, voteCount, winner } from '../rules'
 import type { HostInfo, Line, View } from '../types'
-import { Offline, Podium, Problem, Rank, SureButton, useAction } from '../ui'
+import { Offline, Podium, Problem, Rank, SureButton, useAction, Rules } from '../ui'
 import { SPOTIFY_PROBLEMS } from './Host'
 
 const STAGE = { width: 1280, height: 720 }
@@ -15,7 +15,11 @@ const THEME_COUNT = 6
 const LENGTHS = [1, 2, 3, 4, 5, 6]
 const MIN_PLAYERS = 3
 const USUAL_PLAYERS = 10
+const SHORT_THEME = 24
 const LONG_THEME = 40
+const CROWD = 8
+const LONG_LINE = 50
+const SIDE = THEME_COUNT / 2
 const ROUND_TIME = 30_000
 const REVEAL_TIME = 10_000
 const RETRY_TIME = 3000
@@ -59,9 +63,12 @@ function Stage({ sun, children }: { sun?: boolean; children: React.ReactNode }) 
   return <div className={sun ? 'tv sun' : 'tv'}><main className="stage" style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>{children}</main></div>
 }
 
+type Panel = 'players' | 'rules' | undefined
+
 function Show({ view, spotify, link }: { view: View; spotify: boolean; link: ReturnType<typeof useGame>['link'] }) {
   const { error, setError, run } = useAction()
-  const [panel, setPanel] = useState(false)
+  const [panel, setPanel] = useState<Panel>()
+  const flip = (name: Panel) => setPanel(panel === name ? undefined : name)
   const [spotifyProblem] = useState(() => SPOTIFY_PROBLEMS[new URLSearchParams(location.search).get('spotify') ?? ''] ?? '')
   const round = view.phase === 'round' ? view.round?.index : undefined
   const music = useMusic(view.code, spotify, view.round?.index, view.phase === 'round')
@@ -94,26 +101,39 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
       if (e.target instanceof Element && e.target.closest('input, select, textarea')) return
       if (e.key === 'ArrowRight' && !e.repeat) { e.preventDefault(); next() }
       if (e.key === ' ' && view.round) { e.preventDefault(); if (!e.repeat) toggle() }
-      if (e.key === 'Escape') setPanel(false)
+      if (e.key === 'Escape') setPanel(undefined)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [next, toggle, view.round])
 
+  const common = (
+    <>
+      <button aria-expanded={panel === 'players'} onClick={() => flip('players')}>Joueurs</button>
+      <button aria-expanded={panel === 'rules'} onClick={() => flip('rules')}>Règles</button>
+      <a className="btn" href="/hote">Mes soirées</a>
+      <Problem text={error} />
+    </>
+  )
   const scene = {
-    setup: () => <Setup view={view} act={act} error={error || spotifyProblem} />,
-    lobby: () => <Lobby view={view} />,
-    round: () => <Listening view={view} playing={music.playing} running={running} position={music.position} onTime={() => act('reveal', { round })} />,
-    reveal: () => <Guilty view={view} running={!held} onTime={() => act('next', { round: view.round?.index })} />,
+    setup: () => <Setup view={view} act={act} error={error || spotifyProblem} onRules={() => flip('rules')} />,
+    lobby: () => (
+      <Lobby view={view}>
+        <LobbyControls view={view} act={act} onStart={music.unlock} />
+        {silent && <Music music={music} code={view.code} problem={spotifyProblem} />}
+        {common}
+      </Lobby>
+    ),
+    round: () => <Listening key={view.round!.index} view={view} playing={music.playing} running={running} held={held} position={music.position} onTime={() => act('reveal', { round })} />,
+    reveal: () => <Guilty key={view.round!.index} view={view} running={!held} onTime={() => act('next', { round: view.round?.index })} />,
     end: () => <End view={view} />,
   }[view.phase]
 
   return (
     <Stage sun={view.phase === 'reveal'}>
       {scene()}
-      {view.phase !== 'setup' && (
-        <Bar pinned={panel || !!error || (view.phase === 'round' && !!(music.error || (music.state === 'off' && spotifyProblem))) || confirmed === moment}>
-          {view.phase === 'lobby' && <><LobbyControls view={view} act={act} onStart={music.unlock} />{silent && <Music music={music} code={view.code} problem={spotifyProblem} />}</>}
+      {view.phase !== 'setup' && view.phase !== 'lobby' && (
+        <Bar pinned={!!panel || !!error || (view.phase === 'round' && !!(music.error || (music.state === 'off' && spotifyProblem))) || confirmed === moment}>
           {view.phase === 'round' && (
             <>
               <Music music={music} code={view.code} problem={spotifyProblem} />
@@ -139,12 +159,11 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
           {(view.phase === 'round' || view.phase === 'reveal') && (
             <SureButton key={`finish ${view.phase} ${view.round?.index}`} sure="Aller au classement maintenant ?" onSure={() => void act('finish')}>Terminer la partie</SureButton>
           )}
-          <button aria-expanded={panel} onClick={() => setPanel(!panel)}>Joueurs</button>
-          <a className="btn" href="/hote">Mes soirées</a>
-          <Problem text={error} />
+          {common}
         </Bar>
       )}
-      {panel && <Players view={view} act={act} close={() => setPanel(false)} />}
+      {panel === 'players' && <Players view={view} act={act} close={() => setPanel(undefined)} />}
+      {panel === 'rules' && <Guide close={() => setPanel(undefined)} />}
       <SeatRequests view={view} act={act} />
       <Offline link={link} />
     </Stage>
@@ -195,7 +214,7 @@ const Welcome = ({ text }: { text: string }) => (
   <><Disc /><div className="col beside centred"><h1 className="huge">Délit de playlist</h1><p className="big">{text}</p></div></>
 )
 
-function Setup({ view, act, error }: { view: View; act: Act; error: string }) {
+function Setup({ view, act, error, onRules }: { view: View; act: Act; error: string; onRules: () => void }) {
   const [own, setOwn] = useState('')
   const { bank } = view.tv!
   // Quick clicks build on each other instead of on the last view received.
@@ -221,28 +240,63 @@ function Setup({ view, act, error }: { view: View; act: Act; error: string }) {
     change(now => (now.themes.length < THEME_COUNT && !now.themes.includes(theme) ? { ...now, themes: [...now.themes, theme] } : now), theme)
   }
   const open = async () => { await sending.current; await act('open') }
+  const { own: mine } = view.tv!
+  const free = (list: string[]) => list.filter(t => !themes.includes(t))
+  const slots = Array.from({ length: THEME_COUNT }, (_, i) => themes[i])
+  const side = (from: number) => slots.slice(from, from + SIDE).map((t, i) => (
+    <li key={t ?? i} className={t ? '' : 'free'}>
+      <span className="fill">{t ?? 'Place libre'}</span>
+      {t && <button className="icon" aria-label={`Retirer « ${t} »`} onClick={() => flip(t)}><Cross /></button>}
+    </li>
+  ))
   return (
-    <div className="col">
-      <div className="line"><h1 className="fill">Prépare la soirée</h1><a className="btn mini" href="/hote">Mes soirées</a></div>
-      <p className="big">{plural(themes.length, 'thème')} sur {THEME_COUNT}</p>
-      <div className="chips">{bank.map(t => <button key={t} aria-pressed={themes.includes(t)} onClick={() => flip(t)}>{t}</button>)}</div>
-      <form className="line own" onSubmit={e => { e.preventDefault(); add() }}>
-        <input className="fill" value={own} maxLength={70} aria-label="Ton propre thème" placeholder="Ajoute ton propre thème" onChange={e => setOwn(e.target.value)} />
-        <button className="sunny" disabled={!own.trim()}>Ajouter</button>
-      </form>
-      <Problem text={error} />
-      <div className="line push">
-        <div className="length" role="group" aria-label="Titres joués par personne">
-          <p><b>Titres joués par personne</b></p>
-          <div className="chips">
-            {LENGTHS.map(n => <button key={n} aria-pressed={n === length} onClick={() => change(now => ({ ...now, length: n }))}>{n}</button>)}
+    <>
+      <section className="sleeve" aria-label="Les thèmes de la soirée">
+        <h1>La playlist de ce soir</h1>
+        <p><b>{themes.length === THEME_COUNT ? `${THEME_COUNT} thèmes, c'est complet` : `${plural(themes.length, 'thème')} sur ${THEME_COUNT}`}</b></p>
+        <h2>Face A</h2>
+        <ul>{side(0)}</ul>
+        <h2>Face B</h2>
+        <ul>{side(SIDE)}</ul>
+      </section>
+      <div className="col">
+        <form onSubmit={e => { e.preventDefault(); add() }}>
+          <div className="line"><label htmlFor="own" className="fill title">Invente un thème</label><button type="button" className="mini" onClick={onRules}>Règles</button><a className="btn mini" href="/hote">Mes soirées</a></div>
+          <div className="line own">
+            <input id="own" className="fill" value={own} maxLength={70} placeholder="Celle qui te rappelle un ex" onChange={e => setOwn(e.target.value)} />
+            <button className="sunny" disabled={!own.trim()}>Ajouter</button>
           </div>
-          <p className="small">Environ {plural(length * crowd, 'titre')} à {crowd} joueurs</p>
+        </form>
+        <Problem text={error} />
+        <div className="reserve">
+          {free(mine).length > 0 && (
+            <>
+              <h2>Mes thèmes</h2>
+              <div className="chips">
+                {free(mine).map(t => (
+                  <span key={t} className="mine">
+                    <button disabled={themes.length >= THEME_COUNT} onClick={() => flip(t)}>{t}</button>
+                    <button className="icon" aria-label={`Oublier « ${t} »`} onClick={() => void act('forget', { theme: t })}><Cross /></button>
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+          <h2>Les classiques</h2>
+          <div className="chips">{free(bank.filter(t => !mine.includes(t))).map(t => <button key={t} disabled={themes.length >= THEME_COUNT} onClick={() => flip(t)}>{t}</button>)}</div>
         </div>
-        <span className="fill" />
-        <button className="go large" disabled={themes.length !== THEME_COUNT} onClick={() => void open()}>Ouvrir le salon</button>
+        <div className="line push launch">
+          <div className="length fill" role="group" aria-label="Titres joués par personne">
+            <b>Titres joués par personne</b>
+            <div className="chips">
+              {LENGTHS.map(n => <button key={n} aria-pressed={n === length} onClick={() => change(now => ({ ...now, length: n }))}>{n}</button>)}
+            </div>
+            <span>Environ {plural(length * crowd, 'titre')} à {crowd} joueurs</span>
+          </div>
+          <button className="go large" disabled={themes.length !== THEME_COUNT} onClick={() => void open()}>Ouvrir le salon</button>
+        </div>
       </div>
-    </div>
+    </>
   )
 }
 
@@ -259,39 +313,39 @@ function QrCode({ text }: { text: string }) {
   return <svg className="qr" viewBox={`-2 -2 ${svg.n + 4} ${svg.n + 4}`} role="img" aria-label="QR code pour rejoindre" shapeRendering="crispEdges"><path d={svg.path} fill="#2b0d1e" /></svg>
 }
 
-function Lobby({ view }: { view: View }) {
-  const ready = view.players.filter(p => p.ready).length
+function Lobby({ view, children }: { view: View; children: React.ReactNode }) {
+  const { players } = view
+  const ready = players.filter(p => p.ready).length
   const { progress } = view.tv!
+  const crowded = players.length > CROWD
   return (
     <>
-      <div className="col">
-        <h1>Délit de playlist</h1>
-        <p className="big">Scanne pour rejoindre, ou tape le code</p>
-        <div className="line join">
-          <QrCode text={view.joinUrl!} />
-          <div><b className="bigcode">{view.code}</b><p className="address">{new URL(view.joinUrl!).host}</p></div>
-        </div>
-        <p className="themes"><b>Les {THEME_COUNT} thèmes de la soirée</b></p>
-        <div className="chips">{view.themes.map(t => <span key={t}>{t}</span>)}</div>
+      <div className="invite">
+        <h1>Scanne et rejoins l'enquête</h1>
+        <QrCode text={view.joinUrl!} />
+        <p>ou tape ce code sur <b>{new URL(view.joinUrl!).host}</b></p>
+        <b className="bigcode">{view.code}</b>
       </div>
-      <div className="card wallcard">
-        <h2>{view.players.length ? `${plural(ready, 'liste prête', 'listes prêtes')} sur ${view.players.length}` : 'On attend les joueurs'}</h2>
-        <div className="wall">
-          {view.players.map(p => (
-            <div key={p.id}><Avatar view={view} id={p.id} size={96} late={!p.ready} /><b>{p.name}</b><span>{p.ready ? 'Prêt' : `${progress[p.id]} sur ${THEME_COUNT}`}</span></div>
+      <section className="suspects">
+        <div>
+          <h2>{players.length ? `${plural(ready, 'liste prête', 'listes prêtes')} sur ${players.length}` : 'On attend les joueurs'}</h2>
+          <p className="big">{blocked(view)}</p>
+        </div>
+        <div className={crowded ? 'wall crowded' : 'wall'}>
+          {players.map(p => (
+            <div key={p.id} className={p.ready ? 'ready' : ''}><Avatar view={view} id={p.id} size={crowded ? 72 : 108} /><b>{p.name}</b><span>{p.ready ? 'Prêt' : `${progress[p.id]} sur ${THEME_COUNT}`}</span></div>
           ))}
         </div>
-      </div>
+        <div className="line push start">{children}</div>
+      </section>
     </>
   )
 }
 
 function LobbyControls({ view, act, onStart }: { view: View; act: Act; onStart: () => void }) {
-  const reason = blocked(view)
   return (
     <>
-      <button className="go" disabled={!!reason} onClick={() => { onStart(); void act('start') }}>Lancer la partie</button>
-      {reason && <span>{reason}</span>}
+      <button className="go" disabled={!!blocked(view)} onClick={() => { onStart(); void act('start') }}>Lancer la partie</button>
       <button onClick={() => void act('setup')}>Modifier les thèmes</button>
     </>
   )
@@ -315,7 +369,7 @@ function useScreenOn() {
 }
 
 /** Moves on when the time is up, or starts over while there is nothing to move on with. */
-function Countdown({ time, running, ready, onTime }: { time: number; running: boolean; ready: boolean; onTime: () => Promise<boolean> }) {
+function useCountdown({ time, running, ready, onTime }: { time: number; running: boolean; ready: boolean; onTime: () => Promise<boolean> }) {
   const [left, setLeft] = useState(time)
   useEffect(() => {
     if (!running) return
@@ -334,16 +388,20 @@ function Countdown({ time, running, ready, onTime }: { time: number; running: bo
     if (ready) void onTime().then(done => { if (!done) setLeft(RETRY_TIME) })
     else setLeft(time)
   }, [over])
+  return left
+}
+
+function Clock({ left }: { left: number }) {
   const seconds = Math.ceil(left / 1000)
   return <b className={seconds <= LAST_SECONDS ? 'clock last' : 'clock'} role="timer" aria-label={plural(seconds, 'seconde')}>{seconds}</b>
 }
 
 type Position = () => Promise<number | undefined>
 
-/** Follows the player. Without lyrics or without a player, it leaves its place empty. */
-function Lyrics({ code, position }: { code: string; position: Position }) {
+/** Follows the player. It gives nothing without lyrics or without a player. */
+function useLyrics(code: string, position: Position) {
   const [lines, setLines] = useState<Line[]>([])
-  const [sung, setSung] = useState({ now: '', next: '' })
+  const [sung, setSung] = useState<ReturnType<typeof sungLines>>()
   useEffect(() => { void call<Line[]>('GET', `${gamePath(code)}/lyrics`).then(res => { if (res.ok) setLines(res.data) }) }, [code])
   useEffect(() => {
     if (!lines.length) return
@@ -352,27 +410,34 @@ function Lyrics({ code, position }: { code: string; position: Position }) {
       const at = await position()
       if (stopped || at === undefined) return
       const next = sungLines(lines, at + LYRICS_LEAD)
-      setSung(was => (was.now === next.now && was.next === next.next ? was : next))
+      setSung(was => (was?.now === next.now && was.next === next.next ? was : next))
     }, TICK)
     return () => { stopped = true; clearInterval(timer) }
   }, [lines, position])
-  return <div className="lyrics">{sung.now && <p className="now">{sung.now}</p>}{sung.next && <p>{sung.next}</p>}</div>
+  return sung
 }
 
-function Listening({ view, playing, running, position, onTime }: { view: View; playing: boolean; running: boolean; position: Position; onTime: () => Promise<boolean> }) {
+function Listening({ view, playing, running, held, position, onTime }: { view: View; playing: boolean; running: boolean; held: boolean; position: Position; onTime: () => Promise<boolean> }) {
   const round = view.round!
   const late = missing(view)
+  const left = useCountdown({ time: ROUND_TIME, running, ready: round.voted.length > 0, onTime })
+  const sung = useLyrics(view.code, position)
+  const players = view.players.filter(p => !p.away)
   return (
     <>
-      <Disc spin={playing} colour={COLOURS[round.index % COLOURS.length]} cover={view.tv!.cover} />
-      <div className="col beside">
-        <div className="line"><p className="big fill">Titre {round.index + 1} sur {round.total}</p><Countdown key={round.index} time={ROUND_TIME} running={running} ready={round.voted.length > 0} onTime={onTime} /></div>
-        <h1 className={round.theme.length > LONG_THEME ? '' : 'large'}>{round.theme}</h1>
-        <p className="song"><b>{round.title}</b><br />{round.artist}</p>
-        <Lyrics key={round.index} code={view.code} position={position} />
-        <p className="big push">{voteCount(view)}</p>
-        <div className="line voters">{view.players.filter(p => !p.away).map(p => <Avatar key={p.id} view={view} id={p.id} size={44} late={late.includes(p)} />)}</div>
+      <div className="platter"><Ring part={left / ROUND_TIME} /><Disc bare spin={playing} colour={COLOURS[round.index % COLOURS.length]} cover={view.tv!.cover} /></div>
+      <Clock left={left} />
+      {held && <b className="held" role="status">En pause</b>}
+      <div className={sung ? 'evidence sung' : 'evidence'}>
+        <p className="big">Titre {round.index + 1} sur {round.total}</p>
+        <h1 className={`framed ${round.theme.length > LONG_THEME ? 'long' : round.theme.length <= SHORT_THEME ? 'short' : ''}`}>{round.theme}</h1>
+        <p className="song"><b>{round.title}</b><span>{round.artist}</span></p>
+        <div className="push">
+          <p className="big">{voteCount(view)}</p>
+          <div className="line voters">{players.map(p => <Avatar key={p.id} view={view} id={p.id} size={players.length > CROWD + 2 ? 43 : 52} late={late.includes(p)} />)}</div>
+        </div>
       </div>
+      {sung && <div className="lyrics"><p className={sung.now.length > LONG_LINE ? 'now long' : 'now'}>{sung.now}</p><p>{sung.next}</p></div>}
     </>
   )
 }
@@ -381,33 +446,36 @@ function Guilty({ view, running, onTime }: { view: View; running: boolean; onTim
   const reveal = view.reveal!
   const round = view.round!
   const several = reveal.culprits.length > 1
+  const left = useCountdown({ time: REVEAL_TIME, running, ready: true, onTime })
   return (
     <>
-      <div className="col culprit">
-        <div className="faces">{reveal.culprits.map(id => <Avatar key={id} view={view} id={id} size={several ? 150 : 230} />)}</div>
-        <h1>{namesOf(view.players, reveal.culprits)},<br />{several ? 'coupables' : 'coupable'} !</h1>
-        <p className="big">{outcome(view.players, reveal)}</p>
-        <p><b>{round.title}</b>, {round.artist}</p>
+      <div className={several ? 'mugshots several' : 'mugshots'}>
+        {reveal.culprits.map(id => <div key={id} className="mugshot"><div><Avatar view={view} id={id} size={340} /></div><b>{nameOf(view.players, id)}</b></div>)}
+        <p className="stamp">{several ? 'Coupables' : 'Coupable'} !</p>
       </div>
-      <div className="card col wide ballots">
-        <div className="line"><h2 className="fill">{namesOf(view.players, reveal.culprits)}, {several ? 'expliquez-vous' : 'explique-toi'} !</h2><Countdown key={round.index} time={REVEAL_TIME} running={running} ready onTime={onTime} /></div>
-        <div className="votes">
-          {tally(round.choices, reveal).map(t => (
-            <div key={t.id} className={t.guilty ? 'line ok' : 'line'}>
-              <Avatar view={view} id={t.id} size={58} />
-              <b className="name">{nameOf(view.players, t.id)}</b>
-              <div className="fill">{t.voters.length
-                ? <div className="pill">{t.voters.map(v => <Avatar key={v} view={view} id={v} size={t.voters.length > 8 ? 26 : 42} />)}</div>
-                : 'Aucun vote'}</div>
-              <b className="count">{t.voters.length}</b>
-            </div>
-          ))}
+      <div className="ballots">
+        <div className="line">
+          <h1 className={several ? 'fill several' : 'fill'}>{namesOf(view.players, reveal.culprits)}, {several ? 'expliquez-vous' : 'explique-toi'} !</h1>
+          <span className="soon">{!running ? 'En pause,' : round.index + 1 === round.total ? 'Classement dans' : 'Titre suivant dans'} <Clock left={left} /> s</span>
         </div>
+        <p className="played"><small>{round.theme}</small><b>{round.title}</b>, {round.artist}</p>
+        <p>{outcome(view.players, reveal)}</p>
+        {tally(round.choices, reveal).map(t => (
+          <div key={t.id} className={t.guilty ? 'ballot ok' : 'ballot'}>
+            <Avatar view={view} id={t.id} size={46} />
+            <b className="name">{nameOf(view.players, t.id)}</b>
+            <div className="fill line">{t.voters.length
+              ? t.voters.map(v => <Avatar key={v} view={view} id={v} size={t.voters.length > CROWD ? 27 : 40} />)
+              : "Personne n'y a cru"}</div>
+            {t.voters.length > 0 && <b className="count">{t.voters.length}</b>}
+          </div>
+        ))}
       </div>
       <ol className="scores" aria-label="Classement provisoire">
-        {ranking(view.players).map(p => (
-          <li key={p.id}><Avatar view={view} id={p.id} size={44} /><span>{p.name}</span><b>{p.score}</b></li>
-        ))}
+        {ranking(view.players).map(p => {
+          const gain = gainOf(reveal, p.id)
+          return <li key={p.id}><Avatar view={view} id={p.id} size={46} /><span>{p.name}</span><p><b>{p.score}</b>{gain > 0 && <i>+{gain}</i>}</p></li>
+        })}
       </ol>
     </>
   )
@@ -416,8 +484,10 @@ function Guilty({ view, running, onTime }: { view: View; running: boolean; onTim
 function End({ view }: { view: View }) {
   return (
     <>
-      <div className="col"><h1>{winner(view.players)}</h1><p className="big">Après {plural(view.rounds, 'titre')}</p><div className="push"><Podium view={view} /></div></div>
-      {view.players.length > 3 && <div className="card rest"><Rank view={view} from={3} /></div>}
+      <div className="platter won"><Disc bare spin={false} colour="#5a2a45" /></div>
+      <h1 className="champion">{winner(view.players)}</h1>
+      <Podium view={view} big />
+      <section className="rest"><h2>Après {plural(view.rounds, 'titre')}</h2>{view.players.length > 3 && <Rank view={view} from={3} size={44} />}</section>
     </>
   )
 }
@@ -445,6 +515,27 @@ function Players({ view, act, close }: { view: View; act: Act; close: () => void
                 : view.phase !== 'end' && <SureButton className="mini" sure="Jouer sans cette personne ?" onSure={() => void act('aside', { player: p.id })}>Mettre de côté</SureButton>}
           </div>
         ))}
+      </div>
+    </section>
+  )
+}
+
+function Guide({ close }: { close: () => void }) {
+  return (
+    <section className="card panel guide" aria-label="Règles">
+      <div className="line"><h2 className="fill">Les règles</h2><button className="mini" onClick={close}>Fermer</button></div>
+      <div className="people">
+        <Rules />
+        <div className="host">
+          <h2>Maître du jeu</h2>
+          <ul>
+            <li>La partie avance seule : {ROUND_TIME / 1000} s d'écoute, puis {REVEAL_TIME / 1000} s de révélation.</li>
+            <li><b>Espace</b> met en pause ou reprend. <b>Flèche droite</b> passe à la suite.</li>
+            <li><b>Passer ce morceau</b> ne donne aucun point.</li>
+            <li>Quelqu'un s'en va ? Ouvre <b>Joueurs</b>, puis <b>Mettre de côté</b>.</li>
+            <li>Tu joues aussi, avec ton téléphone.</li>
+          </ul>
+        </div>
       </div>
     </section>
   )

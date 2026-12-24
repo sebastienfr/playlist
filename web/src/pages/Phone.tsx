@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { call, gamePath } from '../api'
-import { Avatar, Disc, Tick } from '../drawings'
+import { Avatar, Disc, Loupe, Tick } from '../drawings'
 import { useGame } from '../live'
 import { base64, squarePhoto } from '../photo'
-import { nameOf, namesOf, outcome, plural, tally, verdict, voteCount, winner } from '../rules'
-import type { Me, Track, View } from '../types'
-import { Offline, Podium, Problem, Rank, useAction } from '../ui'
+import { nameOf, namesOf, outcome, place, plural, verdict, voteCount, winner } from '../rules'
+import type { Me, Phase, Track, View } from '../types'
+import { Offline, Podium, Problem, Rank, useAction, Rules } from '../ui'
 
 const BAD_PHOTO = 'Photo illisible, reprends-la.'
 const MAX_NAME = 16
+const TOP = 3
 const LINK = /spotify\.(com|link|app\.link)|^spotify:/
+
+const PAGES: Partial<Record<Phase, string>> = { round: 'teal', reveal: 'sun' }
 
 interface ScreenProps { view: View; reconnect: () => void }
 interface SeatProps extends ScreenProps { me: Me }
@@ -19,7 +22,7 @@ export function Phone({ code }: { code: string }) {
   if (link === 'gone') return <Message title="Session introuvable" text="Vérifie le code affiché sur la télé."><a className="btn go" href="/">Taper un code</a></Message>
   if (!view) return <><Message title="Délit de playlist" text="Connexion…" /><Offline link={link} /></>
   return (
-    <div className={view.phase === 'reveal' && view.me ? 'page sun' : 'page'}>
+    <div className={`page ${view.me ? (PAGES[view.phase] ?? '') : ''}`}>
       <Screen view={view} reconnect={reconnect} />
       <Offline link={link} />
     </div>
@@ -42,15 +45,35 @@ function Screen({ view, reconnect }: ScreenProps) {
     case 'lobby': return me.submitted ? <Sent {...props} /> : <List {...props} />
     case 'round': return <Ballot key={view.round?.index} {...props} />
     case 'reveal': return <Verdict {...props} />
-    case 'end': return (
-      <main className="phone">
-        <h1>{winner(view.players)}</h1>
-        <p>Après {plural(view.rounds, 'titre')}</p>
-        <Podium view={view} />
-        {view.players.length > 3 && <div className="card under"><Rank view={view} from={3} /></div>}
-      </main>
-    )
+    case 'end': return <Final {...props} />
   }
+}
+
+function Final({ view, me }: SeatProps) {
+  const { players } = view
+  const self = players.find(p => p.id === me.id)!
+  const rank = place(players, self)
+  const alone = players.filter(p => place(players, p) === 1).length === 1
+  return (
+    <main className="phone final">
+      <Disc bare spin={false} colour="#5a2a45" />
+      <p><b>Après {plural(view.rounds, 'titre')}</b></p>
+      <h1>{rank === 1 && alone ? 'Tu as gagné !' : winner(players)}</h1>
+      <Podium view={view} />
+      <section className="ranks">
+        <div className="self">
+          <Avatar view={view} id={me.id} size={64} />
+          <p className="fill"><b>{rank === 1 ? 'Tu finis en tête' : `Tu finis ${rank}e`}</b><br />sur {plural(players.length, 'joueur')}</p>
+          <p className="total"><b>{self.score}</b><br />{(self.score ?? 0) > 1 ? 'points' : 'point'}</p>
+        </div>
+        {players.length > TOP && <Rank view={view} from={TOP} size={42} self={me.id} />}
+      </section>
+    </main>
+  )
+}
+
+function Help({ open }: { open?: boolean }) {
+  return <details className="help" open={open}><summary>Règles et points</summary><Rules /></details>
 }
 
 function Message({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) {
@@ -97,20 +120,21 @@ function Join({ view, reconnect }: ScreenProps) {
   return (
     <main className="phone">
       <Disc />
-      <h1 className="title">Délit de playlist</h1>
-      <p className="lead">Qui a osé mettre ce morceau ?</p>
-      <form className="card" onSubmit={e => { e.preventDefault(); void join(true) }}>
-        <PhotoChoice preview={photo && <img src={photo.url} alt="Ta photo" />} onError={setError}
-          onPhoto={blob => { setError(''); setPhoto({ blob, url: URL.createObjectURL(blob) }) }} />
-        <label>Ton prénom
-          <input value={name} maxLength={MAX_NAME} autoComplete="off" onChange={e => setName(e.target.value)} />
-        </label>
-        <Problem text={error} />
-        <button className="go" disabled={busy}>Rejoindre</button>
-        <button type="button" className="quiet" disabled={busy} onClick={() => void join(false)}>Continuer sans photo</button>
-      </form>
-      <p className="small">Les photos disparaissent au bout d'un an.</p>
-      <Recover view={view} reconnect={reconnect} />
+      <h1 className="title">Qui es-tu, suspect ?</h1>
+      <div className="sheet">
+        <form onSubmit={e => { e.preventDefault(); void join(true) }}>
+          <PhotoChoice preview={photo && <img src={photo.url} alt="Ta photo" />} onError={setError}
+            onPhoto={blob => { setError(''); setPhoto({ blob, url: URL.createObjectURL(blob) }) }} />
+          <label>Ton prénom
+            <input className="tall" value={name} maxLength={MAX_NAME} autoComplete="off" onChange={e => setName(e.target.value)} />
+          </label>
+          <Problem text={error} />
+          <button className="go tall" disabled={busy}>Rejoindre</button>
+          <button type="button" className="quiet" disabled={busy} onClick={() => void join(false)}>Continuer sans photo</button>
+        </form>
+        <Recover view={view} reconnect={reconnect} />
+        <p className="small centre">Les photos disparaissent au bout d'un an.</p>
+      </div>
     </main>
   )
 }
@@ -134,13 +158,17 @@ function Recover({ view, reconnect }: ScreenProps) {
   )
 }
 
-function Me({ view, me }: SeatProps) {
+function Me({ view, me, title }: SeatProps & { title: string }) {
+  const [open, setOpen] = useState(false)
   const { error, setError, run } = useAction()
+  const send = async (blob: Blob) => { if (await run(() => call('PUT', `${gamePath(view.code)}/photo`, blob))) setOpen(false) }
   return (
     <>
-      <b>{nameOf(view.players, me.id)}</b>
-      <PhotoChoice small preview={<Avatar view={view} id={me.id} size={64} />} onError={setError}
-        onPhoto={blob => void run(() => call('PUT', `${gamePath(view.code)}/photo`, blob))} />
+      <div className="line">
+        <h1 className="fill">{title}</h1>
+        <button className="face" aria-label="Changer ma photo" aria-expanded={open} onClick={() => setOpen(!open)}><Avatar view={view} id={me.id} size={56} /></button>
+      </div>
+      {open && <div className="card tight"><b>{nameOf(view.players, me.id)}</b><PhotoChoice small preview={<Avatar view={view} id={me.id} size={64} />} onError={setError} onPhoto={blob => void send(blob)} /></div>}
       <Problem text={error} />
     </>
   )
@@ -156,24 +184,26 @@ function List(props: SeatProps) {
     setOpen(now => (now === theme ? (view.themes.find(t => t !== theme && !pickOf(t)) ?? '') : now))
   return (
     <main className="phone">
-      <h1>Ta liste secrète</h1>
-      <Me {...props} />
-      <p>{plural(done, 'morceau', 'morceaux')} sur {view.themes.length}</p>
+      <Me {...props} title="Ta liste secrète" />
+      <p><b>{done === view.themes.length ? 'Tout est prêt.' : `Encore ${plural(view.themes.length - done, 'titre')}.`}</b> Personne ne voit tes choix.</p>
       <div className="prog" aria-hidden="true">{view.themes.map((t, i) => <i key={t} className={i < done ? 'on' : ''} />)}</div>
-      {view.themes.map(theme => {
-        const track = pickOf(theme)
-        if (theme === open) return <Chooser key={theme} view={view} theme={theme} current={track} onChosen={() => chosen(theme)} />
+      {done === view.themes.length && (
+        <button className="go tall" disabled={busy} onClick={() => void run(() => call('POST', `${gamePath(view.code)}/submit`))}>Envoyer ma liste</button>
+      )}
+      <Problem text={error} />
+      {open && <Chooser key={open} view={view} theme={open} current={pickOf(open)} onChosen={() => chosen(open)} />}
+      {view.themes.filter(t => t !== open && !pickOf(t)).map(t => <button key={t} className="item todo" onClick={() => setOpen(t)}>{t}</button>)}
+      {view.themes.filter(t => t !== open && pickOf(t)).map(t => {
+        const track = pickOf(t)!
         return (
-          <button key={theme} className={track ? 'item' : 'item todo'} onClick={() => setOpen(theme)}>
-            {track && <Tick />}
-            <span>{track ? <><small>{theme}</small>{track.title}, {track.artist}</> : theme}</span>
+          <button key={t} className="item" onClick={() => setOpen(t)}>
+            <img src={track.cover} alt="" width="54" height="54" />
+            <span className="fill"><small>{t}</small>{track.title}, {track.artist}</span>
+            <Tick />
           </button>
         )
       })}
-      <Problem text={error} />
-      {done === view.themes.length && (
-        <button className="go push" disabled={busy} onClick={() => void run(() => call('POST', `${gamePath(view.code)}/submit`))}>Envoyer ma liste</button>
-      )}
+      <Help />
     </main>
   )
 }
@@ -200,10 +230,11 @@ function Chooser({ view, theme, current, onChosen }: { view: View; theme: string
       <h2>{theme}</h2>
       {current && <p>Ton choix : <b>{current.title}, {current.artist}</b></p>}
       <form className="search" onSubmit={e => { e.preventDefault(); void search() }}>
-        <label>Titre, artiste ou lien Spotify
-          <input value={text} type="search" enterKeyHint="search" autoComplete="off" maxLength={200} onChange={e => setText(e.target.value)} />
-        </label>
-        <button className="go" disabled={busy || !text.trim()}>{busy ? 'Un instant…' : LINK.test(text.trim()) ? 'Valider ce lien' : 'Chercher'}</button>
+        <label htmlFor="search">Titre, artiste ou lien Spotify</label>
+        <div className="line">
+          <input id="search" className="fill" value={text} type="search" enterKeyHint="search" autoComplete="off" maxLength={200} onChange={e => setText(e.target.value)} />
+          <button className="go icon" aria-label={LINK.test(text.trim()) ? 'Valider ce lien' : 'Chercher'} disabled={busy || !text.trim()}><Loupe /></button>
+        </div>
       </form>
       <Problem text={error} />
       {found && !found.length && <p>Aucun résultat. Essaie avec le nom de l'artiste.</p>}
@@ -224,11 +255,11 @@ function Sent(props: SeatProps) {
   return (
     <main className="phone">
       <Disc />
-      <h1 className="title">Liste envoyée</h1>
-      <Me {...props} />
+      <div className="title"><Me {...props} title="Liste envoyée" /></div>
       <p>{plural(ready, 'prêt')} sur {view.players.length}. Garde tes choix secrets.</p>
       <Problem text={error} />
       <button disabled={busy} onClick={() => void run(() => call('POST', `${gamePath(view.code)}/reopen`))}>Modifier ma liste</button>
+      <Help open />
     </main>
   )
 }
@@ -239,56 +270,60 @@ function Ballot({ view, me }: SeatProps) {
   const away = view.players.find(p => p.id === me.id)?.away
   const vote = (choice: string) => run(() => call('POST', `${gamePath(view.code)}/vote`, { round: round.index, choice }))
   return (
-    <main className="phone">
-      <p><b>Titre {round.index + 1} sur {round.total}</b></p>
-      <h1 className="theme">{round.theme}</h1>
-      <p className="lead"><b>{round.title}</b>, {round.artist}</p>
-      <section className="vote">
-        <h2>Qui est coupable ?</h2>
-        {away
-          ? <p>Tu as été mis de côté. Demande à l'hôte de te faire revenir dans la partie.</p>
-          : (
-            <>
-              <div className="names">
-                {round.choices.map(id => (
-                  <button key={id} aria-pressed={me.vote === id} onClick={() => void vote(id)}>
-                    <Avatar view={view} id={id} size={84} /><span>{nameOf(view.players, id)}</span>
-                  </button>
-                ))}
-              </div>
-              <Problem text={error} />
-              <p className="small"><b>{voteCount(view)}</b> Si c'est ton titre, vote quand même : ça brouille les pistes et ça ne compte pas.</p>
-            </>
-          )}
-      </section>
+    <main className="phone ballotbox">
+      <header>
+        <b>Titre {round.index + 1} sur {round.total}</b>
+        <h1 className="framed">{round.theme}</h1>
+        <p className="song"><b>{round.title}</b><span>{round.artist}</span></p>
+      </header>
+      <h2>Qui est coupable ?</h2>
+      {away
+        ? <p>Tu as été mis de côté. Demande à l'hôte de te faire revenir dans la partie.</p>
+        : (
+          <>
+            <div className="names">
+              {round.choices.map(id => (
+                <button key={id} aria-pressed={me.vote === id} onClick={() => void vote(id)}>
+                  <Avatar view={view} id={id} size={80} /><span>{nameOf(view.players, id)}</span>
+                </button>
+              ))}
+            </div>
+            <Problem text={error} />
+            <p className="push" role="status">
+              <b>{me.vote ? `Tu accuses ${nameOf(view.players, me.vote)}. Tu peux encore changer.` : voteCount(view)}</b><br />
+              C'est ton titre ? Vote quand même, ça brouille les pistes.
+            </p>
+          </>
+        )}
+      <Help />
     </main>
   )
 }
 
 function Verdict({ view, me }: SeatProps) {
+  const [all, setAll] = useState(false)
   const reveal = view.reveal!
   const round = view.round!
   const mine = verdict(view)
-  const voters = reveal.votes.length
+  const several = reveal.culprits.length > 1
+  const accused = reveal.votes.find(v => v.voter === me.id)?.choice
+  const self = view.players.find(p => p.id === me.id)!
+  const rank = place(view.players, self)
   return (
-    <main className="phone">
-      <p><b>{round.title}</b>, {round.artist}</p>
-      <div className="faces">{reveal.culprits.map(id => <Avatar key={id} view={view} id={id} size={reveal.culprits.length > 1 ? 120 : 200} />)}</div>
-      <h1 className="guilty">{namesOf(view.players, reveal.culprits)},<br />{reveal.culprits.length > 1 ? 'coupables' : 'coupable'} !</h1>
-      <div className={mine.good ? 'verdict good' : 'verdict'}><b className="fill">{mine.label}</b><span>+{mine.points}</span></div>
-      <div className="card tight">
-        <b>{outcome(view.players, reveal)}</b>
-        {tally(round.choices, reveal).filter(t => t.voters.length).map(t => (
-          <div key={t.id} className={t.guilty ? 'line ok' : 'line'}>
-            <Avatar view={view} id={t.id} size={34} />
-            <span className="name">{nameOf(view.players, t.id)}</span>
-            <div className="fill"><div className="bar" style={{ width: `${(t.voters.length / voters) * 100}%` }} /></div>
-            <b>{t.voters.length}</b>
-          </div>
-        ))}
+    <main className="phone verdictpage">
+      <p className="song"><b>{round.title}</b><span>{round.artist}</span></p>
+      <div className="faces">{reveal.culprits.map(id => <Avatar key={id} view={view} id={id} size={several ? 120 : 160} />)}</div>
+      <h1 className="guilty">{namesOf(view.players, reveal.culprits)}, {several ? 'coupables' : 'coupable'} !</h1>
+      <p>{outcome(view.players, reveal)}</p>
+      <div className={mine.good ? 'verdict good' : 'verdict'}>
+        <p className="fill"><b>{mine.label}</b>{accused && !reveal.culprits.includes(me.id) && <small>Tu avais accusé {nameOf(view.players, accused)}</small>}</p>
+        <span>+{mine.points}</span>
       </div>
-      <p className="centre">Ton total : <b>{view.players.find(p => p.id === me.id)?.score}</b></p>
-      <div className="card"><h2>Classement provisoire</h2><Rank view={view} /></div>
+      <section className="ranks">
+        <h2>{rank === 1 ? 'Tu es en tête' : `Tu es ${rank}e`}, avec {plural(self.score ?? 0, 'point')}</h2>
+        <Rank view={view} to={all ? undefined : TOP} size={40} self={me.id} />
+        {view.players.length > TOP && <button className="quiet" onClick={() => setAll(!all)}>{all ? 'Voir seulement la tête' : 'Voir tout le classement'}</button>}
+      </section>
     </main>
   )
 }

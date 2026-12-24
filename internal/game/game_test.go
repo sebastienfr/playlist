@@ -93,15 +93,15 @@ func TestScoringTable(t *testing.T) {
 		found, missed, gain int
 	}{
 		{"nobody finds", 0, 11, 0},
-		{"one finds", 1, 10, 3},
-		{"just under half", 5, 6, 3},
-		{"exactly half", 5, 5, 3},
-		{"just over half", 6, 5, 1},
+		{"one finds", 1, 10, 10},
+		{"just under half", 5, 6, 6},
+		{"exactly half", 5, 5, 5},
+		{"just over half", 6, 5, 5},
 		{"all but one", 10, 1, 1},
 		{"everyone finds", 11, 0, 0},
 		{"a single voter finds", 1, 0, 0},
 		{"a single voter misses", 0, 1, 0},
-		{"absent voters do not count", 2, 2, 3},
+		{"absent voters do not count", 2, 2, 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

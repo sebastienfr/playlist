@@ -8,6 +8,7 @@ export interface Reveal { culprits: string[]; votes: Vote[]; found: number; gain
 export interface Me { id: string; picks: { theme: string; track: Track }[]; submitted: boolean; vote: string }
 export interface Tv {
   bank: string[]
+  own: string[]
   length: number
   progress: Record<string, number>
   connected: string[]

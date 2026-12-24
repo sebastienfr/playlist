@@ -5,11 +5,7 @@ import (
 	"slices"
 )
 
-const (
-	finderPoints = 2
-	discreetGain = 3
-	unmaskedGain = 1
-)
+const finderPoints = 2
 
 // Start begins the game from the lobby, or a rematch with the picks left.
 func (g *Game) Start(rnd *rand.Rand) error {
@@ -88,15 +84,12 @@ func (g *Game) Reveal() error {
 	return nil
 }
 
+// culpritGain gives a point per voter misled, unless nobody found the culprit.
 func culpritGain(found, voters int) int {
-	switch {
-	case found == 0 || found == voters:
+	if found == 0 {
 		return 0
-	case 2*found <= voters:
-		return discreetGain
-	default:
-		return unmaskedGain
 	}
+	return voters - found
 }
 
 // Skip leaves the current round without points.

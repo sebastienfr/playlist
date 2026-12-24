@@ -10,7 +10,3 @@ together before the next song.
 ## Better start in the song
 
 Songs start at 30% of their length, a guess at the first chorus. Players could choose the moment when they pick a song.
-
-## Visual polish
-
-Go over the style of the screens after a few real evenings.

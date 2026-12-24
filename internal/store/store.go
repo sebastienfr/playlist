@@ -24,6 +24,9 @@ const (
 	gamesCollection = "games"
 	fieldHost       = "host"
 
+	themesCollection = "themes"
+	fieldThemes      = "themes"
+
 	// CodeAlphabet leaves out 0/O and 1/I/L, easy to confuse on a TV.
 	CodeAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 	CodeLength   = 6
@@ -61,14 +64,19 @@ func (s *Store) ref(code string) *firestore.DocumentRef {
 	return s.client.Collection(gamesCollection).Doc(code)
 }
 
-// Create stores a new session under a code nobody uses.
+// Create stores a new session under a code nobody uses, with the host's own themes.
 func (s *Store) Create(ctx context.Context, host, title string) (*game.Game, error) {
+	own, err := s.hostThemes(ctx, host)
+	if err != nil {
+		return nil, err
+	}
 	for range createAttempts {
 		code, err := s.newCode()
 		if err != nil {
 			return nil, err
 		}
 		g := game.New(code, host, title, s.now())
+		g.AddOwn(own)
 		_, err = s.ref(code).Create(ctx, g)
 		if err == nil {
 			return g, nil
@@ -78,6 +86,34 @@ func (s *Store) Create(ctx context.Context, host, title string) (*game.Game, err
 		}
 	}
 	return nil, fmt.Errorf("no free session code after %d attempts", createAttempts)
+}
+
+func (s *Store) hostThemes(ctx context.Context, host string) ([]string, error) {
+	snap, err := s.client.Collection(themesCollection).Doc(host).Get(ctx)
+	if firestoreclient.IsMissing(snap, err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var kept struct {
+		Themes []string `firestore:"themes"`
+	}
+	return kept.Themes, snap.DataTo(&kept)
+}
+
+// KeepTheme offers a theme on the host's next evenings.
+func (s *Store) KeepTheme(ctx context.Context, host, theme string) error {
+	return s.changeThemes(ctx, host, firestore.ArrayUnion(theme))
+}
+
+func (s *Store) ForgetTheme(ctx context.Context, host, theme string) error {
+	return s.changeThemes(ctx, host, firestore.ArrayRemove(theme))
+}
+
+func (s *Store) changeThemes(ctx context.Context, host string, change any) error {
+	_, err := s.client.Collection(themesCollection).Doc(host).Set(ctx, map[string]any{fieldThemes: change}, firestore.MergeAll)
+	return err
 }
 
 func (s *Store) Get(ctx context.Context, code string) (*game.Game, error) {
