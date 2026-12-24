@@ -16,7 +16,8 @@ each song and the players vote on their phones for the culprit. The interface is
 
 ## Play locally
 
-Needs Go, Node, Docker and [fnox](https://fnox.jdx.dev) with `SPOTIFY_CLIENT_SECRET` set. `make help` lists every command.
+Needs Go, Node, Docker and [fnox](https://fnox.jdx.dev). Put your own Spotify app's secret in `fnox.toml`, which git ignores,
+with `fnox set SPOTIFY_CLIENT_SECRET`, and its public identifier in `SPOTIFY_CLIENT_ID`. `make help` lists every command.
 
 ```sh
 make admin/create LOGIN=seb   # asks for a password
@@ -70,3 +71,7 @@ Then add the `spotify_redirect_uri` that Terraform prints to the Spotify app. La
 
 The game answers on `domain` (`infra/terraform/variables.tf`). Add the `dns_records` that Terraform prints at the
 registrar; Google then takes about 15 minutes, at worst a day, to issue the certificate.
+
+## License
+
+[Apache 2.0](LICENSE)
