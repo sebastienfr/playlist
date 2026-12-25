@@ -150,7 +150,7 @@ func TestSharedTrackScoresAllCulprits(t *testing.T) {
 	})
 	must(t, g.Start(seeded(3)))
 	for g.Phase == PhaseRound && len(g.culprits()) == 1 {
-		must(t, g.Skip(seeded(1)))
+		must(t, g.Skip())
 	}
 	if g.Phase != PhaseRound {
 		t.Fatal("no shared round dealt")
@@ -167,6 +167,14 @@ func TestSharedTrackScoresAllCulprits(t *testing.T) {
 	}
 }
 
+func everyone(g *Game) []string {
+	var ids []string
+	for _, p := range g.Players {
+		ids = append(ids, p.ID)
+	}
+	return ids
+}
+
 func TestFullDeal(t *testing.T) {
 	for seed := range uint64(30) {
 		g := started(t, 12, FullLength, seed)
@@ -179,11 +187,8 @@ func TestFullDeal(t *testing.T) {
 			for _, id := range r.Culprits {
 				turns[id]++
 			}
-			if len(r.Choices) != MaxChoices || !slices.Contains(r.Choices, r.Culprits[0]) {
-				t.Fatalf("choices %v for %v", r.Choices, r.Culprits)
-			}
-			if len(slices.Compact(slices.Sorted(slices.Values(r.Choices)))) != MaxChoices {
-				t.Fatalf("repeated choice in %v", r.Choices)
+			if !slices.Equal(r.Choices, everyone(g)) {
+				t.Fatalf("choices %v, want every player", r.Choices)
 			}
 		}
 		for id, n := range turns {
@@ -265,7 +270,7 @@ func TestSimulatedEveningsNeverReplay(t *testing.T) {
 							must(t, g.Vote(p.ID, g.Current, r.Choices[rnd.IntN(len(r.Choices))]))
 						}
 						must(t, g.Reveal())
-						must(t, g.Next(seeded(1)))
+						must(t, g.Next())
 					}
 				}
 				if want := players*ThemeCount - 2*3; len(played) != want {
@@ -292,7 +297,7 @@ func TestVoteRules(t *testing.T) {
 	refuse(t, g.Vote(voter, 0, outsider), ErrBadChoice)
 	refuse(t, g.Vote(voter, 1, voter), ErrVoteClosed)
 	refuse(t, g.Vote("ghost", 0, voter), ErrUnknownPlayer)
-	refuse(t, g.Next(seeded(1)), ErrNotRevealed)
+	refuse(t, g.Next(), ErrNotRevealed)
 	must(t, g.Vote(voter, 0, g.wrongChoice()))
 	must(t, g.Vote(voter, 0, g.culprits()[0]))
 	must(t, g.Reveal())
@@ -301,13 +306,13 @@ func TestVoteRules(t *testing.T) {
 	}
 	refuse(t, g.Vote(voter, 0, voter), ErrVoteClosed)
 	refuse(t, g.Reveal(), ErrNoRound)
-	refuse(t, g.Skip(seeded(1)), ErrNoRound)
+	refuse(t, g.Skip(), ErrNoRound)
 }
 
 func TestSkipGivesNoPoints(t *testing.T) {
 	g := started(t, 4, ShortLength, 1)
 	g.voteWith(t, 2, 1)
-	must(t, g.Skip(seeded(1)))
+	must(t, g.Skip())
 	for id, s := range g.Scores {
 		if s != 0 {
 			t.Errorf("%s scores %d", id, s)
@@ -438,12 +443,12 @@ func TestSetAside(t *testing.T) {
 	if !maps.Equal(before, g.Scores) || len(g.Results[0].Votes) != 1 {
 		t.Error("setting aside after the reveal changed points already given")
 	}
-	must(t, g.Next(seeded(1)))
+	must(t, g.Next())
 	if len(g.Deck) != 24-3 {
 		t.Errorf("%d rounds left, want 21", len(g.Deck))
 	}
 	for _, later := range g.Deck[1:] {
-		if slices.Contains(later.Choices, voter) || slices.Contains(later.Choices, culprit) || len(later.Choices) != MaxChoices {
+		if slices.Contains(later.Choices, voter) || slices.Contains(later.Choices, culprit) || len(later.Choices) != 10 {
 			t.Fatalf("choices %v", later.Choices)
 		}
 	}
@@ -453,42 +458,18 @@ func TestReturningPlayerIsPlayedAgain(t *testing.T) {
 	g := started(t, 3, FullLength, 4)
 	away := g.wrongChoice()
 	must(t, g.SetAside(away))
-	must(t, g.Skip(seeded(1)))
+	must(t, g.Skip())
 	for _, r := range g.Deck[1:] {
 		if slices.Contains(r.Choices, away) {
 			t.Fatal("a player set aside is still offered")
 		}
 	}
 	must(t, g.BringBack(away))
-	must(t, g.Skip(seeded(1)))
+	must(t, g.Skip())
 	for _, r := range g.Deck[2:] {
 		if len(r.Choices) != 3 {
 			t.Errorf("choices %v after the return", r.Choices)
 		}
-	}
-}
-
-// A returning player must be a decoy as often as before, or their name would accuse them.
-func TestReturningPlayerIsAlsoADecoy(t *testing.T) {
-	offered, guilty := 0, 0
-	for seed := range uint64(200) {
-		g := started(t, 12, FullLength, seed)
-		away := playerID(0)
-		must(t, g.SetAside(away))
-		must(t, g.Skip(seeded(seed)))
-		must(t, g.BringBack(away))
-		must(t, g.Skip(seeded(seed)))
-		for _, r := range g.Deck[2:] {
-			if slices.Contains(r.Choices, away) {
-				offered++
-			}
-			if slices.Contains(r.Culprits, away) {
-				guilty++
-			}
-		}
-	}
-	if guilty != 0 || offered < 1000 {
-		t.Errorf("offered %d times, guilty %d times", offered, guilty)
 	}
 }
 
@@ -500,7 +481,7 @@ func TestSkippedRematchKeepsTheRanking(t *testing.T) {
 	scores := maps.Clone(g.Scores)
 	must(t, g.Start(seeded(2)))
 	for g.Phase == PhaseRound {
-		must(t, g.Skip(seeded(1)))
+		must(t, g.Skip())
 	}
 	if !maps.Equal(scores, g.Scores) {
 		t.Errorf("scores %v, want %v", g.Scores, scores)
@@ -528,7 +509,7 @@ func TestFinishEarly(t *testing.T) {
 	refuse(t, lobby(t, 3, ShortLength, distinctTrack).Finish(), ErrNotPlaying)
 	g.voteWith(t, 1, 1)
 	must(t, g.Reveal())
-	must(t, g.Next(seeded(1)))
+	must(t, g.Next())
 	must(t, g.Finish())
 	if g.Phase != PhaseEnd || len(g.Deck) != 1 || len(g.Recap().Rounds) != 1 {
 		t.Fatalf("phase %s, %d rounds", g.Phase, len(g.Deck))
@@ -580,7 +561,7 @@ func TestSetAsideCoCulprit(t *testing.T) {
 	}
 	rounds := len(g.Deck)
 	must(t, g.SetAside(playerID(0)))
-	must(t, g.Skip(rnd))
+	must(t, g.Skip())
 	if len(g.Deck) != rounds || !slices.Equal(g.Deck[1].Culprits, []string{playerID(1)}) {
 		t.Errorf("deck %+v", g.Deck)
 	}
@@ -696,7 +677,7 @@ func TestRecapKeepsUnplayedPicksSecret(t *testing.T) {
 		}
 		g.voteWith(t, 1, 1)
 		must(t, g.Reveal())
-		must(t, g.Next(seeded(1)))
+		must(t, g.Next())
 	}
 	if n := len(g.Recap().Rounds); n != 3 {
 		t.Errorf("recap has %d rounds, want 3", n)

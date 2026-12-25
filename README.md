@@ -1,6 +1,6 @@
 # Délit de playlist
 
-A party game for 3 to 12 friends in one room. Everyone secretly picks one song per theme; on the evening the TV plays
+A party game for 3 to 20 friends in one room. Everyone secretly picks one song per theme; on the evening the TV plays
 each song and the players vote on their phones for the culprit. The interface is in French.
 
 - The rules, the voice and the look are in [docs/game.md](docs/game.md); the technical decisions are in

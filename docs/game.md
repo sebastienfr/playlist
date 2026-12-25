@@ -9,7 +9,7 @@ Friends gather in one room, in front of a TV, each with a phone. Everyone has se
 "Ta chanson inavouable". A song plays, and the room has to work out who picked it: that player is the culprit. The fun is
 in listening, accusing and explaining, so the app stays out of the way of the conversation.
 
-3 to 12 people play, the host included.
+3 to 20 people play, the host included.
 
 ## An evening
 
@@ -17,7 +17,7 @@ in listening, accusing and explaining, so the app stays out of the way of the co
    player will be the culprit for (1 to 6), and opens it. Guests join with the code or the QR code, then fill their
    list whenever they like. Songs come from Spotify, or are written by hand, title and artist, when Spotify is no help.
 2. **Lobby.** The TV shows who is ready. The game can start with at least 3 players, once every list is sent.
-3. **Listening.** The song plays on the TV, with its lyrics when they are known. Everyone gets the same 6 names at most
+3. **Listening.** The song plays on the TV, with its lyrics when they are known. Everyone gets the names of all the players
    and votes on their phone. A vote can be changed until the reveal, which comes after 30 seconds or when the host decides.
 4. **Reveal.** The TV names the culprit, who voted for whom, the points and the running scores. The music goes on while
    the culprit explains the choice, then the next song follows after 10 seconds. The host can hold the game to hear more.

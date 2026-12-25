@@ -18,6 +18,8 @@ const USUAL_PLAYERS = 10
 const SHORT_THEME = 24
 const LONG_THEME = 40
 const CROWD = 8
+const BIG_CROWD = 12
+const BALLOT_LINES = 6
 const LONG_LINE = 50
 const SIDE = THEME_COUNT / 2
 const ROUND_TIME = 30_000
@@ -331,9 +333,9 @@ function Lobby({ view, children }: { view: View; children: React.ReactNode }) {
           <h2>{players.length ? `${plural(ready, 'liste prête', 'listes prêtes')} sur ${players.length}` : 'On attend les joueurs'}</h2>
           <p className="big">{blocked(view)}</p>
         </div>
-        <div className={crowded ? 'wall crowded' : 'wall'}>
+        <div className={players.length > BIG_CROWD ? 'wall crowded packed' : crowded ? 'wall crowded' : 'wall'}>
           {players.map(p => (
-            <div key={p.id} className={p.ready ? 'ready' : ''}><Avatar view={view} id={p.id} size={crowded ? 72 : 108} /><b>{p.name}</b><span>{p.ready ? 'Prêt' : `${progress[p.id]} sur ${THEME_COUNT}`}</span></div>
+            <div key={p.id} className={p.ready ? 'ready' : ''}><Avatar view={view} id={p.id} size={players.length > BIG_CROWD ? 56 : crowded ? 72 : 108} /><b>{p.name}</b><span>{p.ready ? 'Prêt' : `${progress[p.id]} sur ${THEME_COUNT}`}</span></div>
           ))}
         </div>
         <div className="line push start">{children}</div>
@@ -434,7 +436,7 @@ function Listening({ view, playing, running, held, position, onTime }: { view: V
         <p className="song"><b>{round.title}</b><span>{round.artist}</span></p>
         <div className="push">
           <p className="big">{voteCount(view)}</p>
-          <div className="line voters">{players.map(p => <Avatar key={p.id} view={view} id={p.id} size={players.length > CROWD + 2 ? 43 : 52} late={late.includes(p)} />)}</div>
+          <div className={players.length > BIG_CROWD ? 'line voters tight' : 'line voters'} style={{ '--voters': players.length } as React.CSSProperties}>{players.map(p => <Avatar key={p.id} view={view} id={p.id} size={players.length > BIG_CROWD ? 34 : players.length > CROWD + 2 ? 43 : 52} late={late.includes(p)} />)}</div>
         </div>
       </div>
       {sung && <div className="lyrics"><p className={sung.now.length > LONG_LINE ? 'now long' : 'now'}>{sung.now}</p><p>{sung.next}</p></div>}
@@ -446,6 +448,8 @@ function Guilty({ view, running, onTime }: { view: View; running: boolean; onTim
   const reveal = view.reveal!
   const round = view.round!
   const several = reveal.culprits.length > 1
+  const packed = round.choices.length > BALLOT_LINES
+  const crowd = round.choices.length > BIG_CROWD
   const left = useCountdown({ time: REVEAL_TIME, running, ready: true, onTime })
   return (
     <>
@@ -460,21 +464,21 @@ function Guilty({ view, running, onTime }: { view: View; running: boolean; onTim
         </div>
         <p className="played"><small>{round.theme}</small><b>{round.title}</b>, {round.artist}</p>
         <p>{outcome(view.players, reveal)}</p>
-        {tally(round.choices, reveal).map(t => (
+        <div className={crowd ? 'tally packed crowd' : packed ? 'tally packed' : 'tally'}>{tally(round.choices, reveal).map(t => (
           <div key={t.id} className={t.guilty ? 'ballot ok' : 'ballot'}>
-            <Avatar view={view} id={t.id} size={46} />
+            <Avatar view={view} id={t.id} size={crowd ? 32 : packed ? 40 : 46} />
             <b className="name">{nameOf(view.players, t.id)}</b>
-            <div className="fill line">{t.voters.length
-              ? t.voters.map(v => <Avatar key={v} view={view} id={v} size={t.voters.length > CROWD ? 27 : 40} />)
-              : "Personne n'y a cru"}</div>
-            {t.voters.length > 0 && <b className="count">{t.voters.length}</b>}
+            <div className="fill line voted" style={{ '--voters': t.voters.length } as React.CSSProperties}>{t.voters.length
+              ? t.voters.map(v => <Avatar key={v} view={view} id={v} size={packed || t.voters.length > CROWD ? 27 : 40} />)
+              : !packed && "Personne n'y a cru"}</div>
+            {(packed || t.voters.length > 0) && <b className="count">{t.voters.length}</b>}
           </div>
-        ))}
+        ))}</div>
       </div>
-      <ol className="scores" aria-label="Classement provisoire">
+      <ol className={view.players.length > BIG_CROWD ? 'scores packed' : 'scores'} aria-label="Classement provisoire">
         {ranking(view.players).map(p => {
           const gain = gainOf(reveal, p.id)
-          return <li key={p.id}><Avatar view={view} id={p.id} size={46} /><span>{p.name}</span><p><b>{p.score}</b>{gain > 0 && <i>+{gain}</i>}</p></li>
+          return <li key={p.id}><Avatar view={view} id={p.id} size={view.players.length > BIG_CROWD ? 38 : 46} /><span>{p.name}</span><p><b>{p.score}</b>{gain > 0 && <i>+{gain}</i>}</p></li>
         })}
       </ol>
     </>
@@ -487,7 +491,7 @@ function End({ view }: { view: View }) {
       <div className="platter won"><Disc bare spin={false} colour="#5a2a45" /></div>
       <h1 className="champion">{winner(view.players)}</h1>
       <Podium view={view} big />
-      <section className="rest"><h2>Après {plural(view.rounds, 'titre')}</h2>{view.players.length > 3 && <Rank view={view} from={3} size={44} />}</section>
+      <section className={view.players.length > BIG_CROWD ? 'rest packed' : 'rest'}><h2>Après {plural(view.rounds, 'titre')}</h2>{view.players.length > 3 && <Rank view={view} from={3} size={view.players.length > BIG_CROWD ? 28 : 44} />}</section>
     </>
   )
 }

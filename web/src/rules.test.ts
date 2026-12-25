@@ -40,6 +40,7 @@ describe('ranking', () => {
   it('names the winner or the tie', () => {
     expect(winner(players(1, 4, 2))).toBe('Bob gagne !')
     expect(winner(players(4, 4, 4))).toBe('Égalité : Ana, Bob et Chloé')
+    expect(winner(players(4, 4, 4, 4))).toBe('Égalité à 4 !')
   })
 })
 

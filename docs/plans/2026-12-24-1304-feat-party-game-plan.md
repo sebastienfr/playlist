@@ -68,10 +68,10 @@ The prototype keeps everything in one Node process on the Mac: a restart loses 7
 **Rounds**
 
 - R13. Each player is culprit one to six times, as the host chooses (two by default); a merged duplicate may add one turn. Themes are balanced, consecutive rounds avoid the same theme or a shared culprit, and a track already played for a theme never returns for that theme in a rematch, including for its co-culprits. In a rematch, a player with fewer picks left gets fewer turns; with none left at all, there is no rematch.
-- R14. Each round offers the culprits plus random decoys, up to 6 names; everyone votes and can change their vote until the reveal, and culprits' votes are ignored.
+- R14. Each round offers every player still in the game, always in the same order; everyone votes and can change their vote until the reveal, and culprits' votes are ignored.
 - R15. The host can reveal once there is at least one vote, or skip the round without points. A 30-second countdown runs with the music and reveals by itself; it starts over if nobody voted. Each song starts by itself, and the reveal gives way to the next song after 10 seconds; the host can hold either.
 - R16. Each voter who finds a culprit gets 2 points. Each culprit gets 1 point per voter who missed, or 0 when nobody found them. The phones and the TV explain the points at any time.
-- R17. A player set aside mid-game is no longer awaited, no longer offered as a decoy and no longer drawn, without changing points already given. The round in progress keeps its culprits and its names, since changing them would point at the culprit; only later rounds change.
+- R17. A player set aside mid-game is no longer awaited, no longer offered and no longer drawn, without changing points already given. The round in progress keeps its culprits and its names, since changing them would point at the culprit; only later rounds change.
 
 **Screens**
 
@@ -204,7 +204,7 @@ sequenceDiagram
   - 3 players: only 3 names offered; 12 players: 6 distinct names including every culprit.
   - A seat request survives in the session until it is accepted, refused or replaced.
   - A theme change keeps the other picks and reopens the list.
-  - Covers AE4. Setting aside the current culprit, a voter, a future sole culprit, a co-culprit and a decoy.
+  - Covers AE4. Setting aside the current culprit, a voter, a future sole culprit, a co-culprit and an innocent player.
   - A vote for a name not offered, for a past round, or after the reveal is refused.
   - Starting with 2 players or with a reopened list is refused, with the reason.
   - Before the reveal, the serialized phone and TV views of every player contain neither the culprits nor, for phones, the track identifier; the test fails if a culprit field is added.

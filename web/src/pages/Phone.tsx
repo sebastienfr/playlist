@@ -11,6 +11,7 @@ const BAD_PHOTO = 'Photo illisible, reprends-la.'
 const MAX_NAME = 16
 const MAX_SONG = 100
 const TOP = 3
+const PAIRS = 6
 const LINK = /spotify\.(com|link|app\.link)|^spotify:/
 
 const PAGES: Partial<Record<Phase, string>> = { round: 'teal', reveal: 'sun' }
@@ -303,10 +304,10 @@ function Ballot({ view, me }: SeatProps) {
         ? <p>Tu as été mis de côté. Demande à l'hôte de te faire revenir dans la partie.</p>
         : (
           <>
-            <div className="names">
+            <div className={round.choices.length > PAIRS ? 'names many' : 'names'}>
               {round.choices.map(id => (
                 <button key={id} aria-pressed={me.vote === id} onClick={() => void vote(id)}>
-                  <Avatar view={view} id={id} size={80} /><span>{nameOf(view.players, id)}</span>
+                  <Avatar view={view} id={id} size={round.choices.length > PAIRS ? 60 : 80} /><span>{nameOf(view.players, id)}</span>
                 </button>
               ))}
             </div>

@@ -47,7 +47,7 @@ func (g *Game) deal(rnd *rand.Rand) ([]Round, error) {
 				}
 			}
 		}
-		r.Choices = g.choices(r.Culprits, rnd)
+		r.Choices = g.choices()
 		rounds = append(rounds, r)
 	}
 	return arrange(rounds, rnd), nil
@@ -99,18 +99,13 @@ func (p *Player) samePick(k Pick) int {
 	return slices.IndexFunc(p.Picks, func(o Pick) bool { return o.Theme == k.Theme && o.Track.ID == k.Track.ID })
 }
 
-// choices adds random decoys to the culprits.
-func (g *Game) choices(culprits []string, rnd *rand.Rand) []string {
-	names := slices.Clone(culprits)
-	for _, p := range shuffled(g.active(), rnd) {
-		if len(names) >= MaxChoices {
-			break
-		}
-		if !slices.Contains(names, p.ID) {
-			names = append(names, p.ID)
-		}
+// choices offers everyone still there, in the same order each time so that a name is quick to find.
+func (g *Game) choices() []string {
+	var ids []string
+	for _, p := range g.active() {
+		ids = append(ids, p.ID)
 	}
-	return shuffled(names, rnd)
+	return ids
 }
 
 // arrange avoids the same theme or a shared culprit in consecutive rounds.

@@ -93,24 +93,24 @@ func culpritGain(found, voters int) int {
 }
 
 // Skip leaves the current round without points.
-func (g *Game) Skip(rnd *rand.Rand) error {
+func (g *Game) Skip() error {
 	if g.Phase != PhaseRound {
 		return ErrNoRound
 	}
-	g.advance(rnd)
+	g.advance()
 	return nil
 }
 
-func (g *Game) Next(rnd *rand.Rand) error {
+func (g *Game) Next() error {
 	if g.Phase != PhaseReveal {
 		return ErrNotRevealed
 	}
-	g.advance(rnd)
+	g.advance()
 	return nil
 }
 
-func (g *Game) advance(rnd *rand.Rand) {
-	g.settle(rnd)
+func (g *Game) advance() {
+	g.settle()
 	g.Votes = nil
 	if g.Current+1 < len(g.Deck) {
 		g.Current++
@@ -156,8 +156,8 @@ func (g *Game) BringBack(id string) error {
 }
 
 // settle fits the later rounds to the players still there. Nobody has seen their
-// names yet: drawing all of them again keeps a returning player from standing out.
-func (g *Game) settle(rnd *rand.Rand) {
+// names yet, so a returning player is simply offered again.
+func (g *Game) settle() {
 	deck := slices.Clone(g.Deck[:g.Current+1])
 	for _, r := range g.Deck[g.Current+1:] {
 		culprits := g.holders(r)
@@ -165,7 +165,7 @@ func (g *Game) settle(rnd *rand.Rand) {
 			g.release(r)
 			continue
 		}
-		r.Culprits, r.Choices = culprits, g.choices(culprits, rnd)
+		r.Culprits, r.Choices = culprits, g.choices()
 		deck = append(deck, r)
 	}
 	g.Deck = deck

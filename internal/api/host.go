@@ -211,9 +211,9 @@ func hostAction(name string, in hostRequest) func(*game.Game) error {
 	case actionReveal:
 		return during((*game.Game).Reveal)
 	case actionSkip:
-		return during(func(g *game.Game) error { return g.Skip(newRand()) })
+		return during((*game.Game).Skip)
 	case actionNext:
-		return during(func(g *game.Game) error { return g.Next(newRand()) })
+		return during((*game.Game).Next)
 	case actionFinish:
 		return (*game.Game).Finish
 	case actionRemove:

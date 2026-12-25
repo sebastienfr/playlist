@@ -20,9 +20,8 @@ const (
 
 const (
 	MinPlayers  = 3
-	MaxPlayers  = 12
+	MaxPlayers  = 20
 	ThemeCount  = 6
-	MaxChoices  = 6
 	ShortLength = 1
 	FullLength  = 2
 	LongLength  = ThemeCount

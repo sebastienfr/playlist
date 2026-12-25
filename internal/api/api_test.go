@@ -163,7 +163,7 @@ func TestTwelvePlayersToThePodium(t *testing.T) {
 			var wg sync.WaitGroup
 			for i, p := range players {
 				wg.Go(func() {
-					if status, body := p.call("POST", path+"/vote", m{"round": k, "choice": v.Round.Choices[(i+k)%6]}); status != http.StatusNoContent {
+					if status, body := p.call("POST", path+"/vote", m{"round": k, "choice": v.Round.Choices[(i+k)%len(players)]}); status != http.StatusNoContent {
 						t.Errorf("vote: %d %s", status, body)
 					}
 				})
@@ -180,6 +180,30 @@ func TestTwelvePlayersToThePodium(t *testing.T) {
 	host.refused(http.StatusConflict, "POST", path+"/host/start", m{})
 	if recap := host.ok("GET", path+"/recap", nil); strings.Count(recap, `"theme"`) != 72 {
 		t.Errorf("recap has %d rounds, want 72", strings.Count(recap, `"theme"`))
+	}
+}
+
+func TestFullHouseVotesAtOnce(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path, players := e.lobby(host, game.MaxPlayers)
+	e.browser().refused(http.StatusConflict, "POST", path+"/join", m{"name": "De trop"})
+	host.ok("POST", path+"/host/start", m{})
+	choices := e.game(path).Deck[0].Choices
+	if len(choices) != game.MaxPlayers {
+		t.Fatalf("%d names offered, want %d", len(choices), game.MaxPlayers)
+	}
+	var wg sync.WaitGroup
+	for i, p := range players {
+		wg.Go(func() {
+			if status, body := p.call("POST", path+"/vote", m{"round": 0, "choice": choices[i]}); status != http.StatusNoContent {
+				t.Errorf("vote: %d %s", status, body)
+			}
+		})
+	}
+	wg.Wait()
+	if votes := e.game(path).Votes; len(votes) != game.MaxPlayers {
+		t.Errorf("%d votes kept, want %d", len(votes), game.MaxPlayers)
 	}
 }
 

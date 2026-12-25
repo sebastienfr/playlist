@@ -24,9 +24,12 @@ export const ranking = (players: Player[]) => players.toSorted((a, b) => (b.scor
 export const place = (players: Player[], player: Player) =>
   1 + players.filter(p => (p.score ?? 0) > (player.score ?? 0)).length
 
+const NAMED_WINNERS = 3
+
 export function winner(players: Player[]): string {
   const best = Math.max(...players.map(p => p.score ?? 0))
   const first = players.filter(p => (p.score ?? 0) === best).map(p => p.name)
+  if (first.length > NAMED_WINNERS) return `Égalité à ${first.length} !`
   return first.length > 1 ? `Égalité : ${list(first)}` : `${first[0] ?? '?'} gagne !`
 }
 
