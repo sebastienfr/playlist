@@ -90,10 +90,25 @@ cd ../.. && make deploy
 go run ./cmd/playlist-admin create-host --login seb --prod
 ```
 
-Then add the `spotify_redirect_uri` that Terraform prints to the Spotify app. Later releases only need `make deploy`.
+Then add the `spotify_redirect_uri` that Terraform prints to the Spotify app. Later versions go out as described below.
 
 The game answers on `domain` (`infra/terraform/variables.tf`). Add the `dns_records` that Terraform prints at the
 registrar; Google then takes about 15 minutes, at worst a day, to issue the certificate.
+
+## Releases
+
+GitHub Actions checks every push to `dev` and every pull request. A version tag on `main` runs the same checks, then
+releases to production:
+
+```sh
+git switch main && git merge --ff-only dev
+git tag v1.1.0
+git push origin main && git push origin v1.1.0
+```
+
+**A release restarts the server: push the tag only when no game is being played.** The release refuses a tag that is not on
+`main`. GitHub holds no Google key: Google accepts only the version tags of this repository (`infra/terraform/github.tf`).
+`make deploy` still releases by hand if GitHub is down.
 
 ## License
 

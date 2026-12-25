@@ -78,7 +78,7 @@ resource "google_cloud_run_v2_service" "playlist" {
     }
 
     containers {
-      # Replaced by make deploy.
+      # Replaced by each release.
       image = "us-docker.pkg.dev/cloudrun/container/hello"
 
       resources {

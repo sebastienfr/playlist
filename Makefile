@@ -22,7 +22,7 @@ TF         := terraform -chdir=infra/terraform
 export PORT EMULATOR_PORT VITE_PORT SPOTIFY_CLIENT_ID
 
 .PHONY: help build build/web lint test test/web test/spotify test/lyrics docker/dev/up docker/dev/down run/dev run/lan \
-	run/web admin/create admin/password docker/build infra/validate deploy
+	run/web admin/create admin/password docker/build docker/push infra/validate release deploy
 
 help:
 	@echo "Local game"
@@ -40,7 +40,7 @@ help:
 	@echo "Delivery"
 	@echo "  make docker/build           - Build the production image"
 	@echo "  make infra/validate         - Check the Terraform files, without applying anything"
-	@echo "  make deploy                 - Build and release on Cloud Run ($(PROJECT))"
+	@echo "  make deploy                 - Build and release by hand; a version tag does it from GitHub"
 
 web/node_modules: web/package.json web/package-lock.json
 	cd web && npm ci --no-audit --no-fund
@@ -95,13 +95,21 @@ admin/password: docker/dev/up
 docker/build:
 	docker build --platform linux/amd64 -t $(SERVICE):$(VERSION) .
 
+docker/push:
+	gcloud auth configure-docker $(REGION)-docker.pkg.dev --quiet
+	docker tag $(SERVICE):$(VERSION) $(IMAGE):$(VERSION)
+	docker push $(IMAGE):$(VERSION)
+
 infra/validate:
 	terraform fmt -check -recursive infra/terraform
 	$(TF) init -backend=false -input=false >/dev/null
 	$(TF) validate
 
+release:
+	gcloud run deploy $(SERVICE) --project $(PROJECT) --region $(REGION) --image $(IMAGE):$(VERSION)
+
 deploy:
 	@test -z "$$(git status --porcelain)" || { echo "Commit first: the image is named after the commit."; exit 1; }
 	@echo "Releasing $(VERSION) to $(PROJECT) as $$(gcloud config get-value account 2>/dev/null)"
 	gcloud builds submit --project $(PROJECT) --region $(REGION) --config cloudbuild.yaml --substitutions _IMAGE=$(IMAGE):$(VERSION) .
-	gcloud run deploy $(SERVICE) --project $(PROJECT) --region $(REGION) --image $(IMAGE):$(VERSION)
+	$(MAKE) release VERSION=$(VERSION)

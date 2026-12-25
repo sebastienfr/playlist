@@ -25,3 +25,9 @@ variable "photo_days" {
   type        = number
   default     = 365
 }
+
+variable "github_repository_id" {
+  description = "Numeric identifier of sebastienfr/playlist, the only repository allowed to release."
+  type        = string
+  default     = "1510456380"
+}
