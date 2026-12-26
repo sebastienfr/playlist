@@ -125,7 +125,7 @@ resource "google_cloud_run_v2_service" "playlist" {
   }
 
   lifecycle {
-    ignore_changes = [client, client_version, template[0].containers[0].image]
+    ignore_changes = [client, client_version, template[0].revision, template[0].containers[0].image]
   }
 
   depends_on = [google_secret_manager_secret_iam_member.server_spotify, google_project_service.enabled]
