@@ -68,7 +68,7 @@ The prototype keeps everything in one Node process on the Mac: a restart loses 7
 **Rounds**
 
 - R13. Each player is culprit one to six times, as the host chooses (two by default); a merged duplicate may add one turn. Themes are balanced, consecutive rounds avoid the same theme or a shared culprit, and a track already played for a theme never returns for that theme in a rematch, including for its co-culprits. In a rematch, a player with fewer picks left gets fewer turns; with none left at all, there is no rematch.
-- R14. Each round offers every player still in the game, always in the same order; everyone votes and can change their vote until the reveal, and culprits' votes are ignored.
+- R14. Each round offers every player still in the game, always in the same order; everyone votes and can change their vote until the reveal, and culprits' votes are ignored. In timer mode, chosen by the host in setup, the first answer is final and a right one earns 5 points, less 1 every 6 seconds down to 1; the reveal comes once everyone has answered.
 - R15. The host can reveal once there is at least one vote, or skip the round without points. A 30-second countdown runs with the music and reveals by itself; it starts over if nobody voted. Each song starts by itself, and the reveal gives way to the next song after 10 seconds; the host can hold either.
 - R16. Each voter who finds a culprit gets 2 points. Each culprit gets 1 point per voter who missed, or 0 when nobody found them. The phones and the TV explain the points at any time.
 - R17. A player set aside mid-game is no longer awaited, no longer offered and no longer drawn, without changing points already given. The round in progress keeps its culprits and its names, since changing them would point at the culprit; only later rounds change.
@@ -94,7 +94,7 @@ The prototype keeps everything in one Node process on the Mac: a restart loses 7
 
 ### Scope Boundaries
 
-- Outside the product: player accounts, speed bonuses, remote play, another music service, controls on the host's phone.
+- Outside the product: player accounts, remote play, another music service, controls on the host's phone.
 - Considered and not built: encrypting Spotify refresh tokens on top of Firestore's own encryption, since clients never read Firestore; a browser-side Firestore listener, since R22 needs server-made views; presence shared across instances, since one instance serves the game (KTD4).
 
 #### Deferred to Follow-Up Work

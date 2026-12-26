@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { call, gamePath } from './api'
-import type { HostInfo, View } from './types'
+import { ROUND_TIME } from './rules'
+import type { Clock, HostInfo, View } from './types'
 
+const TICK = 200
 const BANNER_DELAY = 4000
 const RETRY_DELAY = 2000
 const NOT_FOUND = 404
@@ -61,4 +63,19 @@ export function useGame(code: string, as: 'tv' | 'phone') {
   }, [reconnect])
 
   return { view, link, reconnect }
+}
+
+/** The listening time left, counted from the last view received: no clock is compared with the server's. */
+export function useTimeLeft(clock?: Clock) {
+  const [left, setLeft] = useState(ROUND_TIME)
+  useEffect(() => {
+    if (!clock) return
+    const from = performance.now()
+    const tick = () => setLeft(Math.max(0, ROUND_TIME - clock.spent - (clock.running ? performance.now() - from : 0)))
+    tick()
+    if (!clock.running) return
+    const timer = setInterval(tick, TICK)
+    return () => clearInterval(timer)
+  }, [clock])
+  return left
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocked, isSilent, missing, nextStep, outcome, place, ranking, tally, verdict, voteCount, winner, sungLines, gainOf } from './rules'
+import { blocked, isSilent, missing, nextStep, outcome, place, ranking, tally, verdict, voteCount, winner, sungLines, gainOf, fastest, speedPoints } from './rules'
 import type { Player, Reveal, View } from './types'
 
 const names = ['Ana', 'Bob', 'Chloé', 'David', 'Emma', 'Farid']
@@ -9,10 +9,10 @@ const reveal = (found: number, voters: number, gain: number, culprits = ['p0']):
   culprits,
   found,
   gain,
-  votes: Array.from({ length: voters }, (_, i) => ({ voter: `p${i + 1}`, choice: i < found ? 'p0' : 'p5' })),
+  votes: Array.from({ length: voters }, (_, i) => ({ voter: `p${i + 1}`, choice: i < found ? 'p0' : 'p5', points: i < found ? 2 : 0, time: 0 })),
 })
 const view = (more: Partial<View>): View => ({
-  code: 'ABCDEF', title: '', phase: 'round', themes: [], players: players(0, 0, 0, 0, 0), rounds: 5,
+  code: 'ABCDEF', title: '', phase: 'round', themes: [], players: players(0, 0, 0, 0, 0), rounds: 5, mode: 'classic',
   round: { index: 0, total: 5, theme: '', title: '', artist: '', choices: ['p0', 'p1'], voted: [] }, ...more,
 })
 const voted = (...ids: string[]) => ({ ...view({}).round!, voted: ids })
@@ -109,6 +109,20 @@ it('follows the lyrics', () => {
 })
 
 it('tells what each player gained', () => {
-  const reveal: Reveal = { culprits: ['a'], found: 1, gain: 1, votes: [{ voter: 'b', choice: 'a' }, { voter: 'c', choice: 'b' }] }
+  const reveal: Reveal = { culprits: ['a'], found: 1, gain: 1, votes: [{ voter: 'b', choice: 'a', points: 2, time: 0 }, { voter: 'c', choice: 'b', points: 0, time: 0 }] }
   expect(['a', 'b', 'c', 'd'].map(id => gainOf(reveal, id))).toEqual([1, 2, 0, 0])
+})
+
+describe('timer mode', () => {
+  it('lowers the stake at each step', () => {
+    expect([0, 5999, 6000, 12_000, 18_000, 24_000, 30_000, 40_000].map(speedPoints)).toEqual([5, 5, 4, 3, 2, 1, 1, 1])
+  })
+  it('names the fastest to find', () => {
+    const votes = [{ voter: 'p1', choice: 'p0', points: 3, time: 12_400 }, { voter: 'p2', choice: 'p0', points: 5, time: 3240 }, { voter: 'p3', choice: 'p4', points: 0, time: 900 }]
+    const v = view({ phase: 'reveal', mode: 'timer', reveal: { culprits: ['p0'], found: 2, gain: 1, votes }, me: { id: 'p1', picks: [], submitted: true, vote: '' } })
+    expect(fastest(v)).toBe('Plus rapide : Chloé, en 3,2 s.')
+    expect(verdict(v)).toMatchObject({ label: 'Bien vu, en 12,4 s', points: 3 })
+    expect(fastest({ ...v, mode: 'classic' })).toBe('')
+    expect(fastest({ ...v, reveal: { ...v.reveal!, votes: [votes[2]!] } })).toBe('')
+  })
 })

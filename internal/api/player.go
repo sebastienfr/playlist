@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/sebastienfr/playlist/internal/game"
@@ -296,7 +297,9 @@ func (a *API) handleVote(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, maxBody, &in) {
 		return
 	}
-	if err := a.updateSeat(r, func(g *game.Game, p *game.Player) error { return g.Vote(p.ID, in.Round, in.Choice) }); err != nil {
+	// Taken before the queue of updates, or a crowd would slow down the last answers.
+	now := time.Now()
+	if err := a.updateSeat(r, func(g *game.Game, p *game.Player) error { return g.Vote(p.ID, in.Round, in.Choice, now) }); err != nil {
 		a.fail(w, r, err)
 		return
 	}

@@ -2,16 +2,20 @@ import qrcode from 'qrcode-generator'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { call, gamePath } from '../api'
 import { Avatar, COLOURS, Cross, Disc, Ring } from '../drawings'
-import { useGame } from '../live'
+import { useGame, useTimeLeft } from '../live'
 import { useMusic } from '../music'
-import { blocked, gainOf, isSilent, missing, nameOf, namesOf, nextStep, outcome, plural, ranking, sungLines, tally, voteCount, winner } from '../rules'
-import type { HostInfo, Line, View } from '../types'
+import { blocked, fastest, gainOf, isSilent, missing, nameOf, namesOf, nextStep, outcome, plural, ranking, ROUND_TIME, speedPoints, sungLines, tally, voteCount, winner } from '../rules'
+import type { HostInfo, Line, Mode, View } from '../types'
 import { Offline, Podium, Problem, Rank, SureButton, useAction, Rules } from '../ui'
 import { SPOTIFY_PROBLEMS } from './Host'
 
 const STAGE = { width: 1280, height: 720 }
 const BAR_DELAY = 3000
 const THEME_COUNT = 6
+const MODES: { mode: Mode; name: string; hint: string }[] = [
+  { mode: 'classic', name: 'Classique', hint: 'Chacun peut changer d’avis jusqu’à la révélation' },
+  { mode: 'timer', name: 'Chrono', hint: 'Une seule réponse, plus de points aux plus rapides' },
+]
 const LENGTHS = [1, 2, 3, 4, 5, 6]
 const MIN_PLAYERS = 3
 const USUAL_PLAYERS = 10
@@ -22,7 +26,6 @@ const BIG_CROWD = 12
 const BALLOT_LINES = 6
 const LONG_LINE = 50
 const SIDE = THEME_COUNT / 2
-const ROUND_TIME = 30_000
 const REVEAL_TIME = 10_000
 const RETRY_TIME = 3000
 const TICK = 200
@@ -86,6 +89,7 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
   // A song that cannot play does not stop the game.
   const running = !held && (music.playing || silent || !!music.error)
   useScreenOn()
+  useServerClock(view, running)
   const act: Act = useCallback((action, body = {}) => run(() => call('POST', `${gamePath(view.code)}/host/${action}`, body)), [run, view.code])
   useEffect(() => setError(''), [view.phase, view.round?.index])
 
@@ -165,7 +169,7 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
         </Bar>
       )}
       {panel === 'players' && <Players view={view} act={act} close={() => setPanel(undefined)} />}
-      {panel === 'rules' && <Guide close={() => setPanel(undefined)} />}
+      {panel === 'rules' && <Guide mode={view.mode} close={() => setPanel(undefined)} />}
       <SeatRequests view={view} act={act} />
       <Offline link={link} />
     </Stage>
@@ -216,17 +220,20 @@ const Welcome = ({ text }: { text: string }) => (
   <><Disc /><div className="col beside centred"><h1 className="huge">Délit de playlist</h1><p className="big">{text}</p></div></>
 )
 
+interface Draft { themes: string[]; length: number; mode: Mode }
+
 function Setup({ view, act, error, onRules }: { view: View; act: Act; error: string; onRules: () => void }) {
   const [own, setOwn] = useState('')
   const { bank } = view.tv!
   // Quick clicks build on each other instead of on the last view received.
-  const [draft, setDraft] = useState<{ themes: string[]; length: number }>()
+  const [draft, setDraft] = useState<Draft>()
   const latest = useRef(draft)
   const sending = useRef(Promise.resolve())
-  const { themes, length } = draft ?? { themes: view.themes, length: view.tv!.length }
+  const saved: Draft = { themes: view.themes, length: view.tv!.length, mode: view.mode }
+  const { themes, length, mode } = draft ?? saved
   const keep = (next: typeof draft) => { latest.current = next; setDraft(next) }
-  const change = (edit: (now: { themes: string[]; length: number }) => { themes: string[]; length: number }, added?: string) => {
-    const next = edit(latest.current ?? { themes: view.themes, length: view.tv!.length })
+  const change = (edit: (now: Draft) => Draft, added?: string) => {
+    const next = edit(latest.current ?? saved)
     keep(next)
     sending.current = sending.current.then(async () => {
       if (added && !await act('theme', { theme: added })) { setOwn(added); keep(undefined); return }
@@ -287,7 +294,14 @@ function Setup({ view, act, error, onRules }: { view: View; act: Act; error: str
           <h2>Les classiques</h2>
           <div className="chips">{free(bank.filter(t => !mine.includes(t))).map(t => <button key={t} disabled={themes.length >= THEME_COUNT} onClick={() => flip(t)}>{t}</button>)}</div>
         </div>
-        <div className="line push launch">
+        <div className="length push" role="group" aria-label="Mode de jeu">
+          <b>Mode de jeu</b>
+          <div className="line">
+            <div className="chips modes">{MODES.map(m => <button key={m.mode} aria-pressed={m.mode === mode} onClick={() => change(now => ({ ...now, mode: m.mode }))}>{m.name}</button>)}</div>
+            <span>{MODES.find(m => m.mode === mode)?.hint}</span>
+          </div>
+        </div>
+        <div className="line launch">
           <div className="length fill" role="group" aria-label="Titres joués par personne">
             <b>Titres joués par personne</b>
             <div className="chips">
@@ -370,6 +384,24 @@ function useScreenOn() {
   }, [])
 }
 
+/** Tells the server when the song starts and stops: it alone measures the answers. */
+function useServerClock({ code, clock, round }: View, running: boolean) {
+  const index = round?.index
+  const timed = !!clock
+  // One at a time, or a quick pause could arrive before the start it follows.
+  const sending = useRef(Promise.resolve())
+  useEffect(() => {
+    if (!timed) return
+    let stopped = false
+    sending.current = sending.current.then(async () => {
+      while (!stopped && !(await call('POST', `${gamePath(code)}/host/clock`, { round: index, running })).ok) {
+        await new Promise(resolve => setTimeout(resolve, RETRY_TIME))
+      }
+    })
+    return () => { stopped = true }
+  }, [code, index, timed, running])
+}
+
 /** Moves on when the time is up, or starts over while there is nothing to move on with. */
 function useCountdown({ time, running, ready, onTime }: { time: number; running: boolean; ready: boolean; onTime: () => Promise<boolean> }) {
   const [left, setLeft] = useState(time)
@@ -422,14 +454,24 @@ function useLyrics(code: string, position: Position) {
 function Listening({ view, playing, running, held, position, onTime }: { view: View; playing: boolean; running: boolean; held: boolean; position: Position; onTime: () => Promise<boolean> }) {
   const round = view.round!
   const late = missing(view)
-  const left = useCountdown({ time: ROUND_TIME, running, ready: round.voted.length > 0, onTime })
+  const { clock } = view
+  const free = useCountdown({ time: ROUND_TIME, running: running && !clock, ready: round.voted.length > 0, onTime })
+  const timed = useTimeLeft(clock)
+  const left = clock ? timed : free
+  const over = !!clock && left === 0
+  useEffect(() => {
+    if (!over) return
+    void onTime()
+    const timer = setInterval(() => void onTime(), RETRY_TIME)
+    return () => clearInterval(timer)
+  }, [over])
   const sung = useLyrics(view.code, position)
   const players = view.players.filter(p => !p.away)
   return (
     <>
       <div className="platter"><Ring part={left / ROUND_TIME} /><Disc bare spin={playing} colour={COLOURS[round.index % COLOURS.length]} cover={view.tv!.cover} /></div>
       <Clock left={left} />
-      {held && <b className="held" role="status">En pause</b>}
+      {held ? <b className="held" role="status">En pause</b> : clock && <b className="held stakes">{plural(speedPoints(ROUND_TIME - left), 'point')}</b>}
       <div className={sung ? 'evidence sung' : 'evidence'}>
         <p className="big">Titre {round.index + 1} sur {round.total}</p>
         <h1 className={`framed ${round.theme.length > LONG_THEME ? 'long' : round.theme.length <= SHORT_THEME ? 'short' : ''}`}>{round.theme}</h1>
@@ -463,7 +505,7 @@ function Guilty({ view, running, onTime }: { view: View; running: boolean; onTim
           <span className="soon">{!running ? 'En pause,' : round.index + 1 === round.total ? 'Classement dans' : 'Titre suivant dans'} <Clock left={left} /> s</span>
         </div>
         <p className="played"><small>{round.theme}</small><b>{round.title}</b>, {round.artist}</p>
-        <p>{outcome(view.players, reveal)}</p>
+        <p>{[outcome(view.players, reveal), fastest(view)].filter(Boolean).join('. ')}</p>
         <div className={crowd ? 'tally packed crowd' : packed ? 'tally packed' : 'tally'}>{tally(round.choices, reveal).map(t => (
           <div key={t.id} className={t.guilty ? 'ballot ok' : 'ballot'}>
             <Avatar view={view} id={t.id} size={crowd ? 32 : packed ? 40 : 46} />
@@ -524,16 +566,17 @@ function Players({ view, act, close }: { view: View; act: Act; close: () => void
   )
 }
 
-function Guide({ close }: { close: () => void }) {
+function Guide({ mode, close }: { mode: Mode; close: () => void }) {
   return (
     <section className="card panel guide" aria-label="Règles">
       <div className="line"><h2 className="fill">Les règles</h2><button className="mini" onClick={close}>Fermer</button></div>
       <div className="people">
-        <Rules />
+        <Rules mode={mode} />
         <div className="host">
           <h2>Maître du jeu</h2>
           <ul>
             <li>La partie avance seule : {ROUND_TIME / 1000} s d'écoute, puis {REVEAL_TIME / 1000} s de révélation.</li>
+            {mode === 'timer' && <li>La révélation arrive plus tôt si tout le monde a répondu.</li>}
             <li><b>Espace</b> met en pause ou reprend. <b>Flèche droite</b> passe à la suite.</li>
             <li><b>Passer ce morceau</b> ne donne aucun point.</li>
             <li>Quelqu'un s'en va ? Ouvre <b>Joueurs</b>, puis <b>Mettre de côté</b>.</li>

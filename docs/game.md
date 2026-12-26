@@ -13,12 +13,13 @@ in listening, accusing and explaining, so the app stays out of the way of the co
 
 ## An evening
 
-1. **Before.** The host creates an evening, chooses 6 themes or writes new ones, which come back on the next evenings, chooses how many songs each
+1. **Before.** The host creates an evening, chooses the mode, classic or timer, chooses 6 themes or writes new ones, which come back on the next evenings, chooses how many songs each
    player will be the culprit for (1 to 6), and opens it. Guests join with the code or the QR code, then fill their
    list whenever they like. Songs come from Spotify, or are written by hand, title and artist, when Spotify is no help.
 2. **Lobby.** The TV shows who is ready. The game can start with at least 3 players, once every list is sent.
 3. **Listening.** The song plays on the TV, with its lyrics when they are known. Everyone gets the names of all the players
    and votes on their phone. A vote can be changed until the reveal, which comes after 30 seconds or when the host decides.
+   In timer mode the first answer is final, and the reveal comes as soon as everyone has answered.
 4. **Reveal.** The TV names the culprit, who voted for whom, the points and the running scores. The music goes on while
    the culprit explains the choice, then the next song follows after 10 seconds. The host can hold the game to hear more.
 5. **Ranking.** A podium, then a rematch with the songs not played yet, for those who want more.
@@ -35,13 +36,20 @@ A song written by hand has no cover, music or lyrics: the round runs the same, a
 players writing the same song share a round whatever the case, accents or punctuation. The same song found on Spotify by
 one and written by the other makes two rounds.
 
+## Timer mode
+
+The host chooses it before opening the evening. The server measures each answer from the moment the TV reports that the
+song started. A pause stops the clock and refuses answers. The culprit has to answer too, like everyone: the reveal waits
+for it, so not answering would be a clue. When the time runs out without any answer, the culprit is revealed all the same.
+
 ## Points
 
 Only the votes of players who are not culprits count. Culprits vote too, to hide in the crowd, but earn nothing by it.
 
 | Who | When | Points |
 |---|---|---|
-| A voter | names a culprit | 2 |
+| A voter, classic mode | names a culprit | 2 |
+| A voter, timer mode | names a culprit | 5 in the first 6 seconds, then 1 less every 6 seconds, down to 1 |
 | A culprit | found by at least one voter | 1 per voter misled |
 | A culprit | found by nobody | 0 |
 
@@ -53,7 +61,7 @@ The best song is neither obvious nor impossible: it should make a few friends sm
 ## What must stay true
 
 - **The secret holds until the reveal.** No screen gives the culprit away, not even the host's, because the host plays too.
-- **The room comes first.** The game runs without anyone touching the Mac. There are no points for speed, and the host can
+- **The room comes first.** The game runs without anyone touching the Mac. Only timer mode rewards speed, and the host can
   always hold the game, skip a song or finish early.
 - **Nobody is stuck.** Someone who leaves can be set aside, someone who lost their page can take their seat back, and
   a missing photo, lyric or music player never stops the game.

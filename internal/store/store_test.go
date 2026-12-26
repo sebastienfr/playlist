@@ -50,7 +50,7 @@ func TestSimultaneousVotesAreAllKept(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range players {
 		wg.Go(func() {
-			if err := s.Update(ctx, g.Code, func(g *game.Game) error { return g.Vote(fmt.Sprintf("p%d", i), 0, "p1") }); err != nil {
+			if err := s.Update(ctx, g.Code, func(g *game.Game) error { return g.Vote(fmt.Sprintf("p%d", i), 0, "p1", time.Now()) }); err != nil {
 				t.Errorf("vote %d: %v", i, err)
 			}
 		})

@@ -3,6 +3,7 @@ package game
 import (
 	"math/rand/v2"
 	"slices"
+	"time"
 )
 
 const finderPoints = 2
@@ -28,7 +29,8 @@ func (g *Game) Start(rnd *rand.Rand) error {
 	if g.Phase == PhaseEnd {
 		g.Finished, g.FinalScores = len(g.Results), g.Scores
 	}
-	g.Deck, g.Current, g.Votes, g.Phase = deck, 0, nil, PhaseRound
+	g.clearVotes()
+	g.Deck, g.Current, g.Phase = deck, 0, PhaseRound
 	g.Scores = make(map[string]int, len(g.Players))
 	for _, p := range g.Players {
 		g.Scores[p.ID] = 0
@@ -36,7 +38,7 @@ func (g *Game) Start(rnd *rand.Rand) error {
 	return nil
 }
 
-func (g *Game) Vote(playerID string, round int, choice string) error {
+func (g *Game) Vote(playerID string, round int, choice string, now time.Time) error {
 	p := g.Player(playerID)
 	switch {
 	case p == nil:
@@ -47,6 +49,9 @@ func (g *Game) Vote(playerID string, round int, choice string) error {
 		return ErrVoteClosed
 	case !slices.Contains(g.Deck[g.Current].Choices, choice):
 		return ErrBadChoice
+	}
+	if g.timed() {
+		return g.answer(playerID, choice, now)
 	}
 	if g.Votes == nil {
 		g.Votes = map[string]string{}
@@ -59,7 +64,8 @@ func (g *Game) Reveal() error {
 	if g.Phase != PhaseRound {
 		return ErrNoRound
 	}
-	if len(g.Votes) == 0 {
+	// In timer mode the time runs out even when nobody answers.
+	if len(g.Votes) == 0 && !g.timed() {
 		return ErrNoVote
 	}
 	r := g.Deck[g.Current]
@@ -69,11 +75,16 @@ func (g *Game) Reveal() error {
 		if !voted || slices.Contains(r.Culprits, p.ID) {
 			continue
 		}
-		res.Votes = append(res.Votes, Vote{Voter: p.ID, Choice: choice})
+		vote := Vote{Voter: p.ID, Choice: choice, Time: g.Times[p.ID]}
 		if slices.Contains(r.Culprits, choice) {
 			res.Found++
-			g.Scores[p.ID] += finderPoints
+			vote.Points = finderPoints
+			if g.timed() {
+				vote.Points = speedPoints(vote.Time)
+			}
+			g.Scores[p.ID] += vote.Points
 		}
+		res.Votes = append(res.Votes, vote)
 	}
 	res.Gain = culpritGain(res.Found, len(res.Votes))
 	for _, id := range r.Culprits {
@@ -111,7 +122,7 @@ func (g *Game) Next() error {
 
 func (g *Game) advance() {
 	g.settle()
-	g.Votes = nil
+	g.clearVotes()
 	if g.Current+1 < len(g.Deck) {
 		g.Current++
 		g.Phase = PhaseRound
@@ -122,7 +133,8 @@ func (g *Game) advance() {
 
 // end closes the game; a rematch that revealed nothing leaves the ranking as it was.
 func (g *Game) end() {
-	g.Votes, g.Phase = nil, PhaseEnd
+	g.clearVotes()
+	g.Phase = PhaseEnd
 	if g.Finished > 0 && len(g.Results) == g.Finished {
 		g.Scores = g.FinalScores
 	}
@@ -141,6 +153,8 @@ func (g *Game) SetAside(id string) error {
 	p.Away = true
 	if g.Phase == PhaseRound {
 		delete(g.Votes, id)
+		delete(g.Times, id)
+		return g.revealIfComplete()
 	}
 	return nil
 }

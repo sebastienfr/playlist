@@ -108,6 +108,7 @@ export function useMusic(code: string, connected: boolean, round: number | undef
     if (round === undefined) return
     wanted.current = false
     started.current = undefined
+    setPlaying(false)
     stopping.current = player.current?.pause()
   }, [round])
 

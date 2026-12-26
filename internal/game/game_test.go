@@ -14,6 +14,8 @@ import (
 
 const testHost = "host"
 
+var start = time.Unix(1000, 0)
+
 func seeded(seed uint64) *rand.Rand { return rand.New(rand.NewPCG(seed, seed)) }
 
 func playerID(i int) string { return fmt.Sprintf("p%02d", i) }
@@ -38,7 +40,7 @@ func distinctTrack(player, theme int) string { return fmt.Sprintf("track-%d-%d",
 func lobby(t *testing.T, players, length int, track func(player, theme int) string) *Game {
 	t.Helper()
 	g := New("ABCDEF", testHost, "Noël", time.Unix(0, 0))
-	must(t, g.Configure(g.Themes, length))
+	must(t, g.Configure(g.Themes, length, ModeClassic))
 	must(t, g.Open())
 	for i := range players {
 		must(t, g.Join(playerID(i), fmt.Sprintf("Joueur %d", i), "token-"+playerID(i), ""))
@@ -78,10 +80,10 @@ func (g *Game) voteWith(t *testing.T, found, missed int) {
 		}
 		switch {
 		case found > 0:
-			must(t, g.Vote(p.ID, g.Current, g.culprits()[0]))
+			must(t, g.Vote(p.ID, g.Current, g.culprits()[0], start))
 			found--
 		case missed > 0:
-			must(t, g.Vote(p.ID, g.Current, g.wrongChoice()))
+			must(t, g.Vote(p.ID, g.Current, g.wrongChoice(), start))
 			missed--
 		}
 	}
@@ -108,7 +110,7 @@ func TestScoringTable(t *testing.T) {
 			g := started(t, 12, FullLength, 1)
 			g.voteWith(t, tt.found, tt.missed)
 			culprit := g.culprits()[0]
-			must(t, g.Vote(culprit, g.Current, culprit))
+			must(t, g.Vote(culprit, g.Current, culprit, start))
 			must(t, g.Reveal())
 			if got := g.Scores[culprit]; got != tt.gain {
 				t.Errorf("culprit scores %d, want %d", got, tt.gain)
@@ -132,7 +134,7 @@ func TestScoringTable(t *testing.T) {
 func TestOnlyCulpritVoted(t *testing.T) {
 	g := started(t, 3, ShortLength, 1)
 	culprit := g.culprits()[0]
-	must(t, g.Vote(culprit, 0, g.wrongChoice()))
+	must(t, g.Vote(culprit, 0, g.wrongChoice(), start))
 	must(t, g.Reveal())
 	for id, s := range g.Scores {
 		if s != 0 {
@@ -157,9 +159,9 @@ func TestSharedTrackScoresAllCulprits(t *testing.T) {
 	}
 	both := g.culprits()
 	voters := []string{playerID(2), playerID(3), playerID(4)}
-	must(t, g.Vote(voters[0], g.Current, both[0]))
-	must(t, g.Vote(voters[1], g.Current, both[1]))
-	must(t, g.Vote(voters[2], g.Current, g.wrongChoice()))
+	must(t, g.Vote(voters[0], g.Current, both[0], start))
+	must(t, g.Vote(voters[1], g.Current, both[1], start))
+	must(t, g.Vote(voters[2], g.Current, g.wrongChoice(), start))
 	must(t, g.Reveal())
 	want := map[string]int{both[0]: 1, both[1]: 1, voters[0]: 2, voters[1]: 2, voters[2]: 0}
 	if !maps.Equal(g.Scores, want) {
@@ -224,7 +226,7 @@ func TestEveryLengthGivesEqualTurns(t *testing.T) {
 		}
 	}
 	g := New("CODE22", "host", "", time.Now())
-	must(t, g.Configure(nil, LongLength+1))
+	must(t, g.Configure(nil, LongLength+1, ModeClassic))
 	if g.Length != FullLength {
 		t.Errorf("length %d accepted", g.Length)
 	}
@@ -267,7 +269,7 @@ func TestSimulatedEveningsNeverReplay(t *testing.T) {
 						}
 						played[key] = true
 						for _, p := range g.Players {
-							must(t, g.Vote(p.ID, g.Current, r.Choices[rnd.IntN(len(r.Choices))]))
+							must(t, g.Vote(p.ID, g.Current, r.Choices[rnd.IntN(len(r.Choices))], start))
 						}
 						must(t, g.Reveal())
 						must(t, g.Next())
@@ -294,17 +296,17 @@ func TestVoteRules(t *testing.T) {
 		}
 	}
 	refuse(t, g.Reveal(), ErrNoVote)
-	refuse(t, g.Vote(voter, 0, outsider), ErrBadChoice)
-	refuse(t, g.Vote(voter, 1, voter), ErrVoteClosed)
-	refuse(t, g.Vote("ghost", 0, voter), ErrUnknownPlayer)
+	refuse(t, g.Vote(voter, 0, outsider, start), ErrBadChoice)
+	refuse(t, g.Vote(voter, 1, voter, start), ErrVoteClosed)
+	refuse(t, g.Vote("ghost", 0, voter, start), ErrUnknownPlayer)
 	refuse(t, g.Next(), ErrNotRevealed)
-	must(t, g.Vote(voter, 0, g.wrongChoice()))
-	must(t, g.Vote(voter, 0, g.culprits()[0]))
+	must(t, g.Vote(voter, 0, g.wrongChoice(), start))
+	must(t, g.Vote(voter, 0, g.culprits()[0], start))
 	must(t, g.Reveal())
 	if g.Scores[voter] != 2 {
 		t.Error("the last vote must win")
 	}
-	refuse(t, g.Vote(voter, 0, voter), ErrVoteClosed)
+	refuse(t, g.Vote(voter, 0, voter, start), ErrVoteClosed)
 	refuse(t, g.Reveal(), ErrNoRound)
 	refuse(t, g.Skip(), ErrNoRound)
 }
@@ -369,9 +371,9 @@ func TestThemeChangeReopensList(t *testing.T) {
 	g := lobby(t, 3, FullLength, distinctTrack)
 	must(t, g.BackToSetup())
 	refuse(t, g.Submit(playerID(0)), ErrListsClosed)
-	must(t, g.Configure(append(slices.Clone(g.Themes[:5]), "Un thème à nous"), FullLength))
+	must(t, g.Configure(append(slices.Clone(g.Themes[:5]), "Un thème à nous"), FullLength, ModeClassic))
 	must(t, g.Open())
-	v := g.PhoneView("token-" + playerID(0))
+	v := g.PhoneView("token-"+playerID(0), start)
 	if len(v.Me.Picks) != 5 || v.Me.Submitted || v.Players[0].Ready {
 		t.Errorf("list after a theme change: %d picks, submitted %v", len(v.Me.Picks), v.Me.Submitted)
 	}
@@ -379,8 +381,8 @@ func TestThemeChangeReopensList(t *testing.T) {
 
 func TestConfigure(t *testing.T) {
 	g := New("ABCDEF", testHost, "", time.Unix(0, 0))
-	refuse(t, g.Configure(g.Bank[:7], FullLength), ErrTooManyThemes)
-	must(t, g.Configure(g.Bank[:5], ShortLength))
+	refuse(t, g.Configure(g.Bank[:7], FullLength, ModeClassic), ErrTooManyThemes)
+	must(t, g.Configure(g.Bank[:5], ShortLength, ModeClassic))
 	refuse(t, g.Open(), ErrThemeCount)
 	must(t, g.AddTheme("  À   nous "))
 	if g.Themes[5] != "À nous" || g.Length != ShortLength {
@@ -391,7 +393,7 @@ func TestConfigure(t *testing.T) {
 		t.Error("a seventh theme must only join the bank")
 	}
 	must(t, g.Open())
-	refuse(t, g.Configure(g.Themes, FullLength), ErrNotInSetup)
+	refuse(t, g.Configure(g.Themes, FullLength, ModeClassic), ErrNotInSetup)
 }
 
 func TestSeatRequest(t *testing.T) {
@@ -404,11 +406,11 @@ func TestSeatRequest(t *testing.T) {
 	}
 	must(t, g.RequestSeat("joueur 1", "new"))
 	refuse(t, g.RequestSeat("joueur 1", "thief"), ErrSeatPending)
-	if v := g.PhoneView("new"); v.Me != nil || !v.SeatPending {
+	if v := g.PhoneView("new", start); v.Me != nil || !v.SeatPending {
 		t.Errorf("waiting device sees %+v", v)
 	}
 	must(t, g.AnswerSeat(playerID(1), true))
-	if v := g.PhoneView("new"); v.Me == nil || len(v.Me.Picks) != ThemeCount || v.SeatPending {
+	if v := g.PhoneView("new", start); v.Me == nil || len(v.Me.Picks) != ThemeCount || v.SeatPending {
 		t.Error("the new device must find the seat and its picks")
 	}
 	if g.ByToken("token-"+playerID(1)) != nil {
@@ -421,13 +423,13 @@ func TestSetAside(t *testing.T) {
 	r := g.Deck[0]
 	culprit := r.Culprits[0]
 	voter := g.wrongChoice()
-	must(t, g.Vote(voter, 0, culprit))
+	must(t, g.Vote(voter, 0, culprit, start))
 
 	must(t, g.SetAside(voter))
 	if len(g.Votes) != 0 {
 		t.Error("the vote of a player set aside still counts")
 	}
-	refuse(t, g.Vote(voter, 0, culprit), ErrSetAside)
+	refuse(t, g.Vote(voter, 0, culprit, start), ErrSetAside)
 	must(t, g.SetAside(culprit))
 	if !slices.Equal(g.Deck[0].Choices, r.Choices) || !slices.Equal(g.Deck[0].Culprits, r.Culprits) {
 		t.Error("the current round must not change: it would point at the culprit")
@@ -436,7 +438,7 @@ func TestSetAside(t *testing.T) {
 		t.Error("the total must not move during the vote")
 	}
 	must(t, g.BringBack(voter))
-	must(t, g.Vote(voter, 0, culprit))
+	must(t, g.Vote(voter, 0, culprit, start))
 	must(t, g.Reveal())
 	before := maps.Clone(g.Scores)
 	must(t, g.SetAside(voter))
@@ -486,17 +488,17 @@ func TestSkippedRematchKeepsTheRanking(t *testing.T) {
 	if !maps.Equal(scores, g.Scores) {
 		t.Errorf("scores %v, want %v", g.Scores, scores)
 	}
-	if n := g.PhoneView("").Rounds; n != 1 {
+	if n := g.PhoneView("", start).Rounds; n != 1 {
 		t.Errorf("the ranking announces %d rounds, want 1", n)
 	}
 }
 
 func TestNoThemeLeftStaysReadable(t *testing.T) {
 	g := New("CODE22", "host", "", time.Now())
-	must(t, g.Configure(nil, FullLength))
+	must(t, g.Configure(nil, FullLength, ModeClassic))
 	for _, themes := range [][]string{g.Themes, nil} {
 		g.Themes = themes
-		data, err := json.Marshal(g.PhoneView(""))
+		data, err := json.Marshal(g.PhoneView("", start))
 		must(t, err)
 		if !strings.Contains(string(data), `"themes":[]`) {
 			t.Errorf("view %s", data)
@@ -576,39 +578,46 @@ func TestViewsDoNotDependOnCulprit(t *testing.T) {
 			must(t, err)
 			out = append(out, string(b))
 		}
-		add(g.HostView(func(string) bool { return true }))
-		add(g.PhoneView(""))
+		add(g.HostView(func(string) bool { return true }, start))
+		add(g.PhoneView("", start))
 		add(g.Summary())
 		add(g.Recap())
 		for _, p := range g.Players {
-			add(g.PhoneView(p.TokenHash))
+			add(g.PhoneView(p.TokenHash, start))
 		}
 		return out
 	}
-	a, b := started(t, 12, FullLength, 9), started(t, 12, FullLength, 9)
-	b.Deck[0].Culprits = []string{b.wrongChoice()}
-	for i := 1; i < len(b.Deck); i++ {
-		b.Deck[i].Culprits = []string{playerID(i % 12)}
-	}
-	for _, g := range []*Game{a, b} {
-		must(t, g.Vote(playerID(3), 0, g.Deck[0].Choices[0]))
-		must(t, g.SetAside(a.Deck[0].Culprits[0]))
-	}
-	pa, pb := pages(a), pages(b)
-	for i := range pa {
-		if pa[i] != pb[i] {
-			t.Errorf("page %d depends on the culprit:\n%s\n%s", i, pa[i], pb[i])
+	for _, mode := range []Mode{ModeClassic, ModeTimer} {
+		a, b := started(t, 12, FullLength, 9), started(t, 12, FullLength, 9)
+		for _, g := range []*Game{a, b} {
+			if mode == ModeTimer {
+				timer(t, g)
+			}
 		}
-	}
-	track := a.Deck[0].Track.ID
-	if !strings.Contains(pa[0], track) {
-		t.Error("the TV lacks the track to play")
-	}
-	for _, p := range a.Players {
-		b, err := json.Marshal(a.PhoneView(p.TokenHash).Round)
-		must(t, err)
-		if strings.Contains(string(b), `"`+track+`"`) {
-			t.Error("a phone receives the current track's identifier")
+		b.Deck[0].Culprits = []string{b.wrongChoice()}
+		for i := 1; i < len(b.Deck); i++ {
+			b.Deck[i].Culprits = []string{playerID(i % 12)}
+		}
+		for _, g := range []*Game{a, b} {
+			must(t, g.Vote(playerID(3), 0, g.Deck[0].Choices[0], start))
+			must(t, g.SetAside(a.Deck[0].Culprits[0]))
+		}
+		pa, pb := pages(a), pages(b)
+		for i := range pa {
+			if pa[i] != pb[i] {
+				t.Errorf("page %d depends on the culprit:\n%s\n%s", i, pa[i], pb[i])
+			}
+		}
+		track := a.Deck[0].Track.ID
+		if !strings.Contains(pa[0], track) {
+			t.Error("the TV lacks the track to play")
+		}
+		for _, p := range a.Players {
+			b, err := json.Marshal(a.PhoneView(p.TokenHash, start).Round)
+			must(t, err)
+			if strings.Contains(string(b), `"`+track+`"`) {
+				t.Error("a phone receives the current track's identifier")
+			}
 		}
 	}
 }
@@ -660,7 +669,7 @@ func TestTypedSongsAreDealtLikeOthers(t *testing.T) {
 			t.Errorf("%s: culprits %v", r.Track.Title, r.Culprits)
 		}
 		g.Current = i
-		if tv := g.HostView(func(string) bool { return false }).TV; (tv.TrackID == "") != r.Track.Typed() {
+		if tv := g.HostView(func(string) bool { return false }, start).TV; (tv.TrackID == "") != r.Track.Typed() {
 			t.Errorf("%s: track %q sent to the TV", r.Track.Title, tv.TrackID)
 		}
 	}

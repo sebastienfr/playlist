@@ -104,7 +104,7 @@ func (a *API) handleEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) phoneView(g *game.Game, _ *live.Page, seat string) event {
-	return event{View: g.PhoneView(seat)}
+	return event{View: g.PhoneView(seat, time.Now())}
 }
 
 func (a *API) tvView(g *game.Game, page *live.Page, _ string) event {
@@ -112,5 +112,5 @@ func (a *API) tvView(g *game.Game, page *live.Page, _ string) event {
 		p := g.Player(id)
 		return p != nil && page.SeatOpen(p.TokenHash)
 	}
-	return event{View: g.HostView(connected), JoinURL: a.JoinOrigin + joinPath + g.Code}
+	return event{View: g.HostView(connected, time.Now()), JoinURL: a.JoinOrigin + joinPath + g.Code}
 }

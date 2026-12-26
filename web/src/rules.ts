@@ -3,6 +3,23 @@ import type { Player, Reveal, View, Line } from './types'
 
 const NAMED_MISSING = 3
 export const FOUND_POINTS = 2
+export const TOP_POINTS = 5
+const LOW_POINTS = 1
+export const POINT_STEP = 6000
+export const ROUND_TIME = 30_000
+
+/** What a right answer wins in timer mode, after this listening time. */
+export const speedPoints = (spent: number) => Math.max(LOW_POINTS, TOP_POINTS - Math.floor(spent / POINT_STEP))
+
+const seconds = (time: number) => `${(time / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`
+
+/** The first to find in timer mode, or nothing. */
+export function fastest(view: View): string {
+  const found = view.reveal?.votes.filter(v => v.points > 0) ?? []
+  if (view.mode !== 'timer' || !found.length) return ''
+  const first = found.reduce((a, b) => (b.time < a.time ? b : a))
+  return `Plus rapide : ${nameOf(view.players, first.voter)}, en ${seconds(first.time)}.`
+}
 
 /** Without a player, or for a song written by hand, the round runs without music. */
 export const isSilent = (view: View, music: MusicState) =>
@@ -76,8 +93,7 @@ export function tally(choices: string[], reveal: Reveal) {
 /** The points this round gave to a player. */
 export function gainOf(reveal: Reveal, id: string): number {
   if (reveal.culprits.includes(id)) return reveal.gain
-  const vote = reveal.votes.find(v => v.voter === id)
-  return vote && reveal.culprits.includes(vote.choice) ? FOUND_POINTS : 0
+  return reveal.votes.find(v => v.voter === id)?.points ?? 0
 }
 
 export interface Verdict { label: string; points: number; good: boolean }
@@ -88,8 +104,8 @@ export function verdict(view: View): Verdict {
   if (reveal.culprits.includes(me.id)) return { label: "C'était ton titre", points: reveal.gain, good: true }
   const vote = reveal.votes.find(v => v.voter === me.id)
   if (!vote) return { label: "Tu n'as pas voté", points: 0, good: false }
-  return reveal.culprits.includes(vote.choice)
-    ? { label: 'Bien vu', points: FOUND_POINTS, good: true }
+  return vote.points
+    ? { label: view.mode === 'timer' ? `Bien vu, en ${seconds(vote.time)}` : 'Bien vu', points: vote.points, good: true }
     : { label: 'Fausse piste', points: 0, good: false }
 }
 

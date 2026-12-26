@@ -1,8 +1,8 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Avatar } from './drawings'
-import { place, ranking, FOUND_POINTS } from './rules'
+import { place, ranking, FOUND_POINTS, POINT_STEP, TOP_POINTS } from './rules'
 import type { Link } from './live'
-import type { View } from './types'
+import type { Mode, View } from './types'
 
 const CONFIRM_DELAY = 5000
 
@@ -89,15 +89,19 @@ export function Podium({ view, big }: { view: View; big?: boolean }) {
 }
 
 /** How to play and to score, the same words for the players and the host. */
-export function Rules() {
+export function Rules({ mode }: { mode: Mode }) {
+  const timed = mode === 'timer'
   return (
     <div className="rules">
       <p>Une chanson passe. Quelqu'un ici l'a choisie en secret : c'est le coupable. À toi de le trouver.</p>
       <ul>
-        <li><b className="n">{FOUND_POINTS}</b><span>points si tu accuses le bon coupable.</span></li>
+        {timed
+          ? <li><b className="n">{TOP_POINTS}</b><span>points si tu trouves vite : 1 de moins toutes les {POINT_STEP / 1000} secondes.</span></li>
+          : <li><b className="n">{FOUND_POINTS}</b><span>points si tu accuses le bon coupable.</span></li>}
         <li><b className="n">1</b><span>point par votant trompé, si c'est ton titre.</span></li>
         <li><b className="n">0</b><span>si c'est ton titre et que personne ne te trouve.</span></li>
       </ul>
+      {timed && <p><b>Une seule réponse par chanson,</b> impossible de la changer.</p>}
       <p><b>Exemple :</b> 9 personnes votent et 3 te trouvent. Tu en as trompé 6 : tu gagnes 6 points.</p>
       <p>Choisis donc des titres qui te ressemblent un peu, sans te trahir.</p>
       <p>C'est ton titre ? Vote quand même pour te cacher : ton vote ne compte pas.</p>

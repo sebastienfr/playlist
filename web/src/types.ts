@@ -3,9 +3,13 @@ export type Phase = 'setup' | 'lobby' | 'round' | 'reveal' | 'end'
 export interface Track { id: string; title: string; artist: string; cover: string }
 export interface Player { id: string; name: string; photo: string; ready: boolean; away: boolean; score?: number }
 export interface Round { index: number; total: number; theme: string; title: string; artist: string; choices: string[]; voted: string[] }
-export interface Vote { voter: string; choice: string }
+export type Mode = 'classic' | 'timer'
+/** The time is in milliseconds, known only in timer mode. */
+export interface Vote { voter: string; choice: string; points: number; time: number }
+/** The listening time spent when the view was sent, in timer mode. */
+export interface Clock { spent: number; running: boolean }
 export interface Reveal { culprits: string[]; votes: Vote[]; found: number; gain: number }
-export interface Me { id: string; picks: { theme: string; track: Track }[]; submitted: boolean; vote: string }
+export interface Me { id: string; picks: { theme: string; track: Track }[]; submitted: boolean; vote: string; stake?: number }
 export interface Tv {
   bank: string[]
   own: string[]
@@ -24,6 +28,8 @@ export interface View {
   themes: string[]
   players: Player[]
   rounds: number
+  mode: Mode
+  clock?: Clock
   round?: Round
   reveal?: Reveal
   me?: Me

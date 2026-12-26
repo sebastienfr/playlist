@@ -67,6 +67,8 @@ const (
 	ErrNotReady      Refusal = "Tout le monde n'est pas prêt."
 	ErrAllPlayed     Refusal = "Tous les titres ont déjà été joués."
 	ErrVoteClosed    Refusal = "Le vote est fermé."
+	ErrAnswered      Refusal = "Tu as déjà répondu."
+	ErrClockStopped  Refusal = "Le chrono est arrêté : attends qu'il reparte."
 	ErrBadChoice     Refusal = "Choix invalide."
 	ErrSetAside      Refusal = "Tu as été mis de côté. Demande à revenir dans la partie."
 	ErrNoVote        Refusal = "Personne n'a voté."
@@ -110,6 +112,9 @@ type Round struct {
 type Vote struct {
 	Voter  string `firestore:"voter" json:"voter"`
 	Choice string `firestore:"choice" json:"choice"`
+	Points int    `firestore:"points" json:"points"`
+	// Time is in milliseconds, known only in timer mode.
+	Time int `firestore:"time" json:"time"`
 }
 
 // Result is a revealed round; Votes leaves out the culprits' own votes.
@@ -136,10 +141,13 @@ type Game struct {
 	Bank      []string          `firestore:"bank"`
 	Themes    []string          `firestore:"themes"`
 	Length    int               `firestore:"length"`
+	Mode      Mode              `firestore:"mode"`
 	Players   []Player          `firestore:"players"`
 	Deck      []Round           `firestore:"deck"`
 	Current   int               `firestore:"current"`
 	Votes     map[string]string `firestore:"votes"`
+	Times     map[string]int    `firestore:"times"`
+	Clock     Clock             `firestore:"clock"`
 	Scores    map[string]int    `firestore:"scores"`
 	Results   []Result          `firestore:"results"`
 	Seats     []SeatRequest     `firestore:"seats"`
@@ -151,12 +159,12 @@ type Game struct {
 func New(code, host, title string, now time.Time) *Game {
 	return &Game{
 		Code: code, Host: host, Title: clean(title, maxTitleLength), CreatedAt: now, Phase: PhaseSetup,
-		Bank: slices.Clone(defaultThemes), Themes: slices.Clone(defaultThemes[:ThemeCount]), Length: FullLength,
+		Bank: slices.Clone(defaultThemes), Themes: slices.Clone(defaultThemes[:ThemeCount]), Length: FullLength, Mode: ModeClassic,
 	}
 }
 
-// Configure sets the themes and the length; unknown themes join the bank.
-func (g *Game) Configure(themes []string, length int) error {
+// Configure sets the themes, the length and the mode; unknown themes join the bank.
+func (g *Game) Configure(themes []string, length int, mode Mode) error {
 	if g.Phase != PhaseSetup {
 		return ErrNotInSetup
 	}
@@ -178,7 +186,10 @@ func (g *Game) Configure(themes []string, length int) error {
 	if len(bank) > maxThemes {
 		return ErrBankFull
 	}
-	g.Bank, g.Themes, g.Length = bank, chosen, FullLength
+	g.Bank, g.Themes, g.Length, g.Mode = bank, chosen, FullLength, ModeClassic
+	if mode == ModeTimer {
+		g.Mode = mode
+	}
 	if length >= ShortLength && length <= LongLength {
 		g.Length = length
 	}

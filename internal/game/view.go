@@ -16,6 +16,8 @@ type View struct {
 	Round   *RoundView   `json:"round,omitempty"`
 	Reveal  *RevealView  `json:"reveal,omitempty"`
 	Rounds  int          `json:"rounds"`
+	Mode    Mode         `json:"mode"`
+	Clock   *ClockView   `json:"clock,omitempty"`
 	Me      *MeView      `json:"me,omitempty"`
 	TV      *TVView      `json:"tv,omitempty"`
 	// SeatPending is set for a device waiting for the host to give it a seat.
@@ -58,6 +60,8 @@ type MeView struct {
 	Picks     []PickView `json:"picks"`
 	Submitted bool       `json:"submitted"`
 	Vote      string     `json:"vote"`
+	// Stake is what the answer given wins if it is right, in timer mode.
+	Stake int `json:"stake,omitempty"`
 }
 
 // TVView carries what only the host's screen needs.
@@ -75,8 +79,9 @@ type TVView struct {
 }
 
 // PhoneView is the page of the device holding tokenHash.
-func (g *Game) PhoneView(tokenHash string) View {
+func (g *Game) PhoneView(tokenHash string, now time.Time) View {
 	v := g.base()
+	v.Clock = g.clockView(now)
 	if p := g.ByToken(tokenHash); p != nil {
 		me := &MeView{ID: p.ID, Submitted: p.Submitted, Picks: []PickView{}}
 		for _, k := range p.Picks {
@@ -86,6 +91,9 @@ func (g *Game) PhoneView(tokenHash string) View {
 		}
 		if g.Phase == PhaseRound {
 			me.Vote = g.Votes[p.ID]
+			if g.timed() && me.Vote != "" {
+				me.Stake = speedPoints(g.Times[p.ID])
+			}
 		}
 		v.Me = me
 		return v
@@ -95,8 +103,9 @@ func (g *Game) PhoneView(tokenHash string) View {
 }
 
 // HostView is the host's page; connected tells which players have a page open.
-func (g *Game) HostView(connected func(playerID string) bool) View {
+func (g *Game) HostView(connected func(playerID string) bool, now time.Time) View {
 	v := g.base()
+	v.Clock = g.clockView(now)
 	tv := &TVView{
 		Bank: g.Bank, Own: g.own(), Length: g.Length, Progress: map[string]int{}, Connected: []string{}, SeatRequests: []string{},
 		CanRematch: g.canRematch(),
@@ -133,7 +142,10 @@ func (g *Game) revealed() int {
 func (g *Game) inRound() bool { return g.Phase == PhaseRound || g.Phase == PhaseReveal }
 
 func (g *Game) base() View {
-	v := View{Code: g.Code, Title: g.Title, Phase: g.Phase, Themes: g.Themes, Players: []PlayerView{}, Rounds: len(g.Deck)}
+	v := View{Code: g.Code, Title: g.Title, Phase: g.Phase, Themes: g.Themes, Players: []PlayerView{}, Rounds: len(g.Deck), Mode: ModeClassic}
+	if g.timed() {
+		v.Mode = ModeTimer
+	}
 	if v.Themes == nil {
 		v.Themes = []string{}
 	}

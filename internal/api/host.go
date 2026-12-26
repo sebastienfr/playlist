@@ -37,6 +37,7 @@ const (
 	actionBack      = "back"
 	actionSeat      = "seat"
 	actionPlay      = "play"
+	actionClock     = "clock"
 
 	stateCookie     = "spotify_state"
 	stateMaxAge     = 10 * 60
@@ -133,13 +134,15 @@ func (a *API) handleRecap(w http.ResponseWriter, r *http.Request) {
 }
 
 type hostRequest struct {
-	Themes []string `json:"themes"`
-	Length int      `json:"length"`
-	Theme  string   `json:"theme"`
-	Player string   `json:"player"`
-	Accept bool     `json:"accept"`
-	Round  int      `json:"round"`
-	Device string   `json:"device"`
+	Themes  []string  `json:"themes"`
+	Length  int       `json:"length"`
+	Mode    game.Mode `json:"mode"`
+	Theme   string    `json:"theme"`
+	Player  string    `json:"player"`
+	Accept  bool      `json:"accept"`
+	Round   int       `json:"round"`
+	Device  string    `json:"device"`
+	Running bool      `json:"running"`
 }
 
 func (a *API) handleHostAction(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +155,7 @@ func (a *API) handleHostAction(w http.ResponseWriter, r *http.Request) {
 		a.play(w, r, in.Device)
 		return
 	}
-	apply := hostAction(action, in)
+	apply := hostAction(action, in, time.Now())
 	if apply == nil {
 		writeError(w, http.StatusNotFound, msgBadRequest)
 		return
@@ -185,7 +188,7 @@ func (a *API) handleHostAction(w http.ResponseWriter, r *http.Request) {
 	done(w)
 }
 
-func hostAction(name string, in hostRequest) func(*game.Game) error {
+func hostAction(name string, in hostRequest, now time.Time) func(*game.Game) error {
 	// Checking the round makes a double click harmless.
 	during := func(act func(*game.Game) error) func(*game.Game) error {
 		return func(g *game.Game) error {
@@ -197,7 +200,7 @@ func hostAction(name string, in hostRequest) func(*game.Game) error {
 	}
 	switch name {
 	case actionConfigure:
-		return func(g *game.Game) error { return g.Configure(in.Themes, in.Length) }
+		return func(g *game.Game) error { return g.Configure(in.Themes, in.Length, in.Mode) }
 	case actionForget:
 		return func(g *game.Game) error { return g.ForgetTheme(in.Theme) }
 	case actionTheme:
@@ -208,6 +211,8 @@ func hostAction(name string, in hostRequest) func(*game.Game) error {
 		return (*game.Game).BackToSetup
 	case actionStart:
 		return func(g *game.Game) error { return g.Start(newRand()) }
+	case actionClock:
+		return during(func(g *game.Game) error { return g.RunClock(in.Running, now) })
 	case actionReveal:
 		return during((*game.Game).Reveal)
 	case actionSkip:

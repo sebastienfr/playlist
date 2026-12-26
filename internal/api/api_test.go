@@ -207,6 +207,31 @@ func TestFullHouseVotesAtOnce(t *testing.T) {
 	}
 }
 
+func TestTimerModeOverHTTP(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path, players := e.lobby(host, 3)
+	host.ok("POST", path+"/host/setup", m{})
+	themes := e.game(path).Themes
+	host.ok("POST", path+"/host/configure", m{"themes": themes, "length": 1, "mode": game.ModeTimer})
+	host.ok("POST", path+"/host/open", m{})
+	host.ok("POST", path+"/host/start", m{})
+	phone := players[0].watch(path + "/events")
+	phone.until("a stopped clock", func(v event) bool { return v.Mode == game.ModeTimer && v.Clock != nil && !v.Clock.Running })
+	r := e.game(path).Deck[0]
+	vote := m{"round": 0, "choice": r.Culprits[0]}
+	players[0].refused(http.StatusConflict, "POST", path+"/vote", vote)
+	host.ok("POST", path+"/host/clock", m{"round": 0, "running": true})
+	phone.until("a running clock", func(v event) bool { return v.Clock != nil && v.Clock.Running })
+	for _, p := range players {
+		p.ok("POST", path+"/vote", vote)
+	}
+	v, _ := phone.until("the reveal, once everyone answered", inPhase(game.PhaseReveal))
+	if v.Clock != nil || len(v.Reveal.Votes) != 2 || v.Reveal.Votes[0].Points != 5 {
+		t.Errorf("%+v", v.Reveal)
+	}
+}
+
 func TestPhotos(t *testing.T) {
 	e := newEnv(t)
 	host := e.host("seb")

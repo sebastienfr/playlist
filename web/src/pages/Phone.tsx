@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { call, gamePath } from '../api'
 import { Avatar, Disc, Loupe, Tick } from '../drawings'
-import { useGame } from '../live'
+import { useGame, useTimeLeft } from '../live'
 import { base64, squarePhoto } from '../photo'
-import { nameOf, namesOf, outcome, place, plural, verdict, voteCount, winner } from '../rules'
+import { nameOf, namesOf, outcome, place, plural, ROUND_TIME, speedPoints, verdict, voteCount, winner } from '../rules'
 import type { Me, Phase, Track, View } from '../types'
 import { Cover, Offline, Podium, Problem, Rank, useAction, Rules } from '../ui'
 
@@ -74,8 +74,8 @@ function Final({ view, me }: SeatProps) {
   )
 }
 
-function Help({ open }: { open?: boolean }) {
-  return <details className="help" open={open}><summary>Règles et points</summary><Rules /></details>
+function Help({ view, open }: { view: View; open?: boolean }) {
+  return <details className="help" open={open}><summary>Règles et points</summary><Rules mode={view.mode} /></details>
 }
 
 function Message({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) {
@@ -205,7 +205,7 @@ function List(props: SeatProps) {
           </button>
         )
       })}
-      <Help />
+      <Help view={view} />
     </main>
   )
 }
@@ -282,15 +282,19 @@ function Sent(props: SeatProps) {
       <p>{plural(ready, 'prêt')} sur {view.players.length}. Garde tes choix secrets.</p>
       <Problem text={error} />
       <button disabled={busy} onClick={() => void run(() => call('POST', `${gamePath(view.code)}/reopen`))}>Modifier ma liste</button>
-      <Help open />
+      <Help view={view} open />
     </main>
   )
 }
 
 function Ballot({ view, me }: SeatProps) {
-  const { error, run } = useAction()
+  const { error, busy, run } = useAction()
   const round = view.round!
   const away = view.players.find(p => p.id === me.id)?.away
+  const { clock } = view
+  const left = useTimeLeft(clock)
+  const accused = me.vote && nameOf(view.players, me.vote)
+  const closed = !!clock && (busy || !!me.vote || !clock.running)
   const vote = (choice: string) => run(() => call('POST', `${gamePath(view.code)}/vote`, { round: round.index, choice }))
   return (
     <main className="phone ballotbox">
@@ -299,26 +303,30 @@ function Ballot({ view, me }: SeatProps) {
         <h1 className="framed">{round.theme}</h1>
         <p className="song"><b>{round.title}</b><span>{round.artist}</span></p>
       </header>
-      <h2>Qui est coupable ?</h2>
+      <div className="line"><h2 className="fill">Qui est <span className="together">coupable ?</span></h2>{clock && <span className="stake" role="timer"><b>{plural(speedPoints(ROUND_TIME - left), 'point')}</b>{Math.ceil(left / 1000)} s</span>}</div>
       {away
         ? <p>Tu as été mis de côté. Demande à l'hôte de te faire revenir dans la partie.</p>
         : (
           <>
             <div className={round.choices.length > PAIRS ? 'names many' : 'names'}>
               {round.choices.map(id => (
-                <button key={id} aria-pressed={me.vote === id} onClick={() => void vote(id)}>
+                <button key={id} aria-pressed={me.vote === id} disabled={closed} onClick={() => void vote(id)}>
                   <Avatar view={view} id={id} size={round.choices.length > PAIRS ? 60 : 80} /><span>{nameOf(view.players, id)}</span>
                 </button>
               ))}
             </div>
             <Problem text={error} />
             <p className="push" role="status">
-              <b>{me.vote ? `Tu accuses ${nameOf(view.players, me.vote)}. Tu peux encore changer.` : voteCount(view)}</b><br />
-              C'est ton titre ? Vote quand même, ça brouille les pistes.
+              <b>{clock
+                ? accused ? `Tu accuses ${accused}. Si c'est juste : ${plural(me.stake ?? 0, 'point')}.`
+                  : clock.running ? 'Une seule réponse, définitive.'
+                    : clock.spent ? 'En pause' : 'Prépare-toi, le chrono va partir…'
+                : accused ? `Tu accuses ${accused}. Tu peux encore changer.` : voteCount(view)}</b><br />
+              {clock && accused ? voteCount(view) : "C'est ton titre ? Vote quand même, ça brouille les pistes."}
             </p>
           </>
         )}
-      <Help />
+      <Help view={view} />
     </main>
   )
 }
