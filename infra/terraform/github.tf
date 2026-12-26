@@ -18,6 +18,7 @@ resource "google_iam_workload_identity_pool_provider" "playlist" {
     "assertion.repository_id == '${var.github_repository_id}'",
     "assertion.event_name == 'push'",
     "assertion.ref.startsWith('refs/tags/v')",
+    "assertion.workflow_ref.startsWith('sebastienfr/playlist/.github/workflows/release.yml@refs/tags/v')",
   ])
 
   oidc {

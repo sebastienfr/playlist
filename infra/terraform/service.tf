@@ -66,6 +66,10 @@ resource "google_cloud_run_v2_service" "playlist" {
   location            = var.region
   deletion_protection = true
 
+  scaling {
+    min_instance_count = 0
+  }
+
   template {
     service_account = google_service_account.server.email
     # Live pages hold one request each: an hour is the longest Cloud Run allows.

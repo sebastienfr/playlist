@@ -15,14 +15,21 @@ REGION     := europe-west1
 SERVICE    := playlist
 IMAGE      := $(REGION)-docker.pkg.dev/$(PROJECT)/$(SERVICE)/server
 VERSION    ?= $(shell git rev-parse --short HEAD)
+PUBLIC_ORIGIN := https://playlist.sebastienfr.fr
+CANDIDATE     := candidate
+CONFIRM_VALUE := yes
+GCLOUD_TARGET := --project $(PROJECT) --region $(REGION)
+RUN_DESCRIBE  := gcloud run services describe $(SERVICE) $(GCLOUD_TARGET)
+CURL_CHECK    := -fsS -o /dev/null --max-time 20 --retry 5 --retry-delay 3 --retry-all-errors
+GOVULNCHECK   := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 LAN_IP      = $(shell ipconfig getifaddr $$(route -n get default 2>/dev/null | awk '/interface:/{print $$2}'))
 DEV_ENV    := ENV=dev PHOTO_DIR=var/photos FIRESTORE_EMULATOR_HOST=$(FIRESTORE_EMULATOR_HOST)
 TF         := terraform -chdir=infra/terraform
 
 export PORT EMULATOR_PORT VITE_PORT SPOTIFY_CLIENT_ID
 
-.PHONY: help build build/web lint test test/web test/spotify test/lyrics docker/dev/up docker/dev/down run/dev run/lan \
-	run/web admin/create admin/password docker/build docker/push infra/validate release deploy
+.PHONY: help build build/web lint vuln test test/web test/spotify test/lyrics docker/dev/up docker/dev/down run/dev run/lan \
+	run/web admin/create admin/password docker/build infra/validate release/image release/candidate release/promote deploy
 
 help:
 	@echo "Local game"
@@ -36,11 +43,12 @@ help:
 	@echo "  make lint                   - Go and TypeScript"
 	@echo "  make test                   - Go tests, against the emulator"
 	@echo "  make test/web               - Web tests"
+	@echo "  make vuln                   - Known flaws in the Go and web dependencies"
 	@echo "  make test/spotify           - Search and lookup on the real Spotify"
 	@echo "Delivery"
 	@echo "  make docker/build           - Build the production image"
 	@echo "  make infra/validate         - Check the Terraform files, without applying anything"
-	@echo "  make deploy                 - Build and release by hand; a version tag does it from GitHub"
+	@echo "  make deploy CONFIRM=yes     - Build and release by hand; a version tag does it from GitHub"
 
 web/node_modules: web/package.json web/package-lock.json
 	cd web && npm ci --no-audit --no-fund
@@ -56,6 +64,10 @@ lint: web/node_modules
 	@test -z "$$(gofmt -l cmd internal web/embed.go)" || { gofmt -l cmd internal web/embed.go; exit 1; }
 	golangci-lint run ./...
 	cd web && npm run lint
+
+vuln:
+	go run $(GOVULNCHECK) ./...
+	cd web && npm audit --omit=dev
 
 test: docker/dev/up
 	FIRESTORE_EMULATOR_HOST=$(FIRESTORE_EMULATOR_HOST) go test ./...
@@ -95,21 +107,34 @@ admin/password: docker/dev/up
 docker/build:
 	docker build --platform linux/amd64 -t $(SERVICE):$(VERSION) .
 
-docker/push:
-	gcloud auth configure-docker $(REGION)-docker.pkg.dev --quiet
-	docker tag $(SERVICE):$(VERSION) $(IMAGE):$(VERSION)
-	docker push $(IMAGE):$(VERSION)
-
 infra/validate:
 	terraform fmt -check -recursive infra/terraform
 	$(TF) init -backend=false -input=false >/dev/null
 	$(TF) validate
 
-release:
-	gcloud run deploy $(SERVICE) --project $(PROJECT) --region $(REGION) --image $(IMAGE):$(VERSION)
+# The release workflow runs these three in order. The new revision gets no visitor until it answers,
+# and loses them if the site then does not.
+release/image: docker/build
+	gcloud auth configure-docker $(REGION)-docker.pkg.dev --quiet
+	docker tag $(SERVICE):$(VERSION) $(IMAGE):$(VERSION)
+	docker push $(IMAGE):$(VERSION)
+
+release/candidate:
+	gcloud run deploy $(SERVICE) $(GCLOUD_TARGET) --image $(IMAGE):$(VERSION) --no-traffic --tag $(CANDIDATE)
+	@url=$$($(RUN_DESCRIBE) --format=json | jq -r '.status.traffic[] | select(.tag == "$(CANDIDATE)") | .url') && \
+	curl $(CURL_CHECK) "$$url/" || { echo "The new revision does not answer"; exit 1; }
+
+release/promote:
+	@previous=$$($(RUN_DESCRIBE) --format=json | jq -r '[.status.traffic[] | select(.percent == 100) | .revisionName][0]') && \
+	gcloud run services update-traffic $(SERVICE) $(GCLOUD_TARGET) --to-latest --remove-tags $(CANDIDATE) && \
+	{ curl $(CURL_CHECK) "$(PUBLIC_ORIGIN)/" || { \
+		echo "The site does not answer, going back to $$previous"; \
+		gcloud run services update-traffic $(SERVICE) $(GCLOUD_TARGET) --to-revisions "$$previous=100"; exit 1; }; }
 
 deploy:
 	@test -z "$$(git status --porcelain)" || { echo "Commit first: the image is named after the commit."; exit 1; }
 	@echo "Releasing $(VERSION) to $(PROJECT) as $$(gcloud config get-value account 2>/dev/null)"
-	gcloud builds submit --project $(PROJECT) --region $(REGION) --config cloudbuild.yaml --substitutions _IMAGE=$(IMAGE):$(VERSION) .
-	$(MAKE) release VERSION=$(VERSION)
+	@[ "$(CONFIRM)" = "$(CONFIRM_VALUE)" ] || { echo "Re-run with CONFIRM=$(CONFIRM_VALUE) to proceed"; exit 1; }
+	gcloud builds submit $(GCLOUD_TARGET) --config cloudbuild.yaml --substitutions _IMAGE=$(IMAGE):$(VERSION) .
+	$(MAKE) release/candidate VERSION=$(VERSION)
+	$(MAKE) release/promote

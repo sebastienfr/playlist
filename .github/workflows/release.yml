@@ -2,39 +2,48 @@ name: Release
 
 on:
   push:
-    tags: ["v*.*.*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: production
+  group: release
   cancel-in-progress: false
 
-jobs:
-  checks:
-    uses: ./.github/workflows/ci.yml
+env:
+  REQUIRED_CHECKS: lint test build
+  GITHUB_ACTIONS_APP_ID: 15368
+  VERSION: ${{ github.ref_name }}
 
+jobs:
   deploy:
-    needs: checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
+      checks: read
       id-token: write
-    env:
-      VERSION: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Refuse a tag that is not on main
-        run: git merge-base --is-ancestor HEAD origin/main
-      - run: make docker/build
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Refuse a commit whose checks did not pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" \
+            --jq ".check_runs[] | select(.app.id == $GITHUB_ACTIONS_APP_ID and .conclusion == \"success\") | .name")
+          for check in $REQUIRED_CHECKS; do
+            grep -qx "$check" <<<"$passed" || { echo "::error::$check did not pass on $GITHUB_SHA"; exit 1; }
+          done
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: projects/288822505253/locations/global/workloadIdentityPools/github/providers/playlist
           service_account: playlist-deploy@sebastienfr-playlist.iam.gserviceaccount.com
-      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-      - run: make docker/push release
+      - run: make release/image
+      - run: make release/candidate
+      - run: make release/promote

@@ -86,7 +86,7 @@ terraform apply -target=google_secret_manager_secret.spotify
   gcloud secrets versions add spotify-client-secret --project sebastienfr-playlist --data-file=-')
 
 terraform apply    # read the plan first
-cd ../.. && make deploy
+cd ../.. && make deploy CONFIRM=yes
 go run ./cmd/playlist-admin create-host --login seb --prod
 ```
 
@@ -97,18 +97,22 @@ registrar; Google then takes about 15 minutes, at worst a day, to issue the cert
 
 ## Releases
 
-GitHub Actions checks every push to `dev` and every pull request. A version tag on `main` runs the same checks, then
-releases to production:
+GitHub Actions checks every push to `dev` and `main`, and every pull request to `dev`. It also looks for known flaws in the
+dependencies at each push and every week, and Dependabot proposes updates to `dev` on Mondays. A version tag on `main`
+releases to production. Push `dev`, wait for its checks, then:
 
 ```sh
 git switch main && git merge --ff-only dev
-git tag v1.1.0
-git push origin main && git push origin v1.1.0
+git tag -a v1.1.0 -m v1.1.0
+git push origin main
+git push origin v1.1.0
 ```
 
-**A release restarts the server: push the tag only when no game is being played.** The release refuses a tag that is not on
-`main`. GitHub holds no Google key: Google accepts only the version tags of this repository (`infra/terraform/github.tf`).
-`make deploy` still releases by hand if GitHub is down.
+**A release restarts the server: push the tag only when no game is being played.** The release refuses a commit
+that is not on `main` or whose checks did not pass. The new version first answers without visitors, then takes them all; if
+the site stops answering, the previous version takes them back. GitHub holds no Google key: Google accepts only this
+repository's release workflow, on a version tag (`infra/terraform/github.tf`). `make deploy CONFIRM=yes` still releases by
+hand if GitHub is down.
 
 ## License
 
