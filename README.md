@@ -116,4 +116,4 @@ hand if GitHub is down.
 
 ## License
 
-[Apache 2.0](LICENSE)
+[Apache 2.0](LICENSE). HEIC photos are read by [libheif-js](https://github.com/catdad-experiments/libheif-js), under LGPL 3.0.

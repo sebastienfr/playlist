@@ -7,7 +7,6 @@ import { nameOf, namesOf, outcome, place, plural, ROUND_TIME, speedPoints, verdi
 import type { Me, Phase, Track, View } from '../types'
 import { Cover, Offline, Podium, Problem, Rank, useAction, Rules } from '../ui'
 
-const BAD_PHOTO = 'Photo illisible, reprends-la.'
 const MAX_NAME = 16
 const MAX_SONG = 100
 const TOP = 3
@@ -91,18 +90,21 @@ function Message({ title, text, children }: { title: string; text: string; child
 
 /** The camera and the phone's photos need one input each: `capture` skips the choice. */
 function PhotoChoice({ preview, onPhoto, onError, small }: { preview?: React.ReactNode; onPhoto: (photo: Blob) => void; onError: (text: string) => void; small?: boolean }) {
+  const [reading, setReading] = useState(false)
   const take = async (file?: File) => {
     if (!file) return
-    try { onPhoto(await squarePhoto(file)) } catch { onError(BAD_PHOTO) }
+    setReading(true)
+    onError('')
+    try { onPhoto(await squarePhoto(file)) } catch (e) { onError((e as Error).message) } finally { setReading(false) }
   }
   return (
     <div className={small ? 'photo small' : 'photo'}>
-      <div className="snap">{preview ?? <b>Ta photo</b>}</div>
+      <div className="snap" aria-live="polite">{reading ? <b>Un instant…</b> : preview ?? <b>Ta photo</b>}</div>
       <div className="ways">
         {(['Prendre une photo', 'Choisir une photo'] as const).map((label, i) => (
           <label key={label} className="btn">{label}
-            <input type="file" accept="image/*" capture={i === 0 ? 'user' : undefined}
-              onChange={e => { void take(e.target.files?.[0]); e.target.value = '' }} />
+            <input type="file" accept="image/*" disabled={reading} capture={i === 0 ? 'user' : undefined}
+              onClick={e => { e.currentTarget.value = '' }} onChange={e => void take(e.target.files?.[0])} />
           </label>
         ))}
       </div>
