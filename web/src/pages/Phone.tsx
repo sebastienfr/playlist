@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { call, gamePath } from '../api'
 import { Avatar, Disc, Loupe, Tick } from '../drawings'
 import { useGame, useTimeLeft } from '../live'
-import { base64, squarePhoto } from '../photo'
+import { base64, shoot, squarePhoto } from '../photo'
 import { nameOf, namesOf, outcome, place, plural, ROUND_TIME, speedPoints, verdict, voteCount, winner } from '../rules'
 import type { Me, Phase, Track, View } from '../types'
 import { Cover, Offline, Podium, Problem, Rank, useAction, Rules } from '../ui'
@@ -88,25 +88,61 @@ function Message({ title, text, children }: { title: string; text: string; child
   )
 }
 
+/** Android may close the browser while its camera app is open, and the picture is lost: the page films by itself there. */
+const FILMS = /Android/.test(navigator.userAgent) && !!navigator.mediaDevices
+const NO_CAMERA = 'Caméra indisponible. Autorise-la dans le navigateur, ou choisis une photo.'
+
+function Camera({ onPhoto, onClose, onError }: { onPhoto: (photo: Blob) => void; onClose: () => void; onError: (text: string) => void }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let closed = false, stream: MediaStream | undefined
+    const stop = () => stream?.getTracks().forEach(t => t.stop())
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } }).then(s => {
+      stream = s
+      if (closed) stop()
+      else video.current!.srcObject = s
+    }).catch(() => { if (!closed) { onError(NO_CAMERA); onClose() } })
+    return () => { closed = true; stop() }
+  }, [])
+  const take = async () => {
+    try { onPhoto(await shoot(video.current!)) } catch { onError(NO_CAMERA) }
+    onClose()
+  }
+  return (
+    <div className="photo">
+      <div className="snap"><b>Un instant…</b><video ref={video} autoPlay playsInline muted onPlaying={() => setReady(true)} /></div>
+      <div className="ways">
+        <button type="button" className="go" disabled={!ready} onClick={() => void take()}>Prendre</button>
+        <button type="button" className="btn" onClick={onClose}>Annuler</button>
+      </div>
+    </div>
+  )
+}
+
 /** The camera and the phone's photos need one input each: `capture` skips the choice. */
 function PhotoChoice({ preview, onPhoto, onError, small }: { preview?: React.ReactNode; onPhoto: (photo: Blob) => void; onError: (text: string) => void; small?: boolean }) {
   const [reading, setReading] = useState(false)
+  const [filming, setFilming] = useState(false)
   const take = async (file?: File) => {
     if (!file) return
     setReading(true)
     onError('')
     try { onPhoto(await squarePhoto(file)) } catch (e) { onError((e as Error).message) } finally { setReading(false) }
   }
+  if (filming) return <Camera onPhoto={onPhoto} onError={onError} onClose={() => setFilming(false)} />
   return (
     <div className={small ? 'photo small' : 'photo'}>
       <div className="snap" aria-live="polite">{reading ? <b>Un instant…</b> : preview ?? <b>Ta photo</b>}</div>
       <div className="ways">
-        {(['Prendre une photo', 'Choisir une photo'] as const).map((label, i) => (
-          <label key={label} className="btn">{label}
-            <input type="file" accept="image/*" disabled={reading} capture={i === 0 ? 'user' : undefined}
-              onClick={e => { e.currentTarget.value = '' }} onChange={e => void take(e.target.files?.[0])} />
-          </label>
-        ))}
+        {(['Prendre une photo', 'Choisir une photo'] as const).map((label, i) => i === 0 && FILMS
+          ? <button key={label} type="button" className="btn" disabled={reading} onClick={() => { onError(''); setFilming(true) }}>{label}</button>
+          : (
+            <label key={label} className="btn">{label}
+              <input type="file" accept="image/*" disabled={reading} capture={i === 0 ? 'user' : undefined}
+                onClick={e => { e.currentTarget.value = '' }} onChange={e => void take(e.target.files?.[0])} />
+            </label>
+          ))}
       </div>
     </div>
   )

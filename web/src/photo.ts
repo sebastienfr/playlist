@@ -27,6 +27,9 @@ function crop(image: CanvasImageSource, width: number, height: number): Promise<
     canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('empty picture'))), 'image/jpeg', QUALITY))
 }
 
+/** The frame a camera shows. */
+export const shoot = (video: HTMLVideoElement) => crop(video, video.videoWidth, video.videoHeight)
+
 async function read(picture: Blob): Promise<Blob> {
   const url = URL.createObjectURL(picture)
   try {
