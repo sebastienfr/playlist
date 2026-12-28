@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	cloud.google.com/go/firestore v1.30.0
 	cloud.google.com/go/storage v1.72.0
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
 	google.golang.org/api v0.319.0
