@@ -27,7 +27,8 @@ const (
 	paramCode    = "code"
 	joinPath     = "/j/"
 	maxQueryRune = 100
-	bodyTimeout  = 30 * time.Second
+	// maxUploads bounds the memory taken by photos on their way in, about 1 MiB each.
+	maxUploads = 64
 )
 
 const (
@@ -36,6 +37,7 @@ const (
 	msgNoSeat        = "Rejoins d'abord la partie."
 	msgInternal      = "Le serveur a eu un souci. Réessaie."
 	msgBadPhoto      = "Photo illisible, reprends-la."
+	msgCrowded       = "Trop d'envois en même temps. Réessaie dans un instant."
 	msgBadLink       = "Ce lien n'est pas celui d'un morceau Spotify."
 	msgTrackNotFound = "Spotify ne trouve pas ce morceau."
 	msgSpotifyBusy   = "Spotify est en pause, parfois pour des heures."
@@ -77,9 +79,11 @@ type API struct {
 	SecureCookies bool
 	// Stopping closes the live streams, so that the server can shut down.
 	Stopping <-chan struct{}
+	uploads  chan struct{}
 }
 
 func (a *API) Register(mux *http.ServeMux) {
+	a.uploads = make(chan struct{}, maxUploads)
 	host := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, a.Auth.Require(h)) }
 	host("GET /api/host", a.handleHost)
 	host("POST /api/games", a.handleCreate)
@@ -175,15 +179,20 @@ func done(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
 
 func codeOf(r *http.Request) string { return strings.ToUpper(r.PathValue(paramCode)) }
 
-// limitReading keeps a very slow sender from holding the only instance.
-func limitReading(w http.ResponseWriter) (release func()) {
-	conn := http.NewResponseController(w)
-	_ = conn.SetReadDeadline(time.Now().Add(bodyTimeout))
-	return func() { _ = conn.SetReadDeadline(time.Time{}) }
+// startUpload takes a place among the photos being received, or refuses.
+func (a *API) startUpload(w http.ResponseWriter) bool {
+	select {
+	case a.uploads <- struct{}{}:
+		return true
+	default:
+		writeError(w, http.StatusServiceUnavailable, msgCrowded)
+		return false
+	}
 }
 
+func (a *API) endUpload() { <-a.uploads }
+
 func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
-	defer limitReading(w)()
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v); err != nil {
 		writeError(w, http.StatusBadRequest, msgBadRequest)
 		return false

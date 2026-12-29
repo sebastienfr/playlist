@@ -28,6 +28,7 @@ import (
 
 const (
 	readHeaderTimeout = 10 * time.Second
+	bodyTimeout       = 30 * time.Second
 	idleTimeout       = 120 * time.Second
 	shutdownTimeout   = 8 * time.Second
 )
@@ -83,7 +84,7 @@ func run(logger *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.Address,
-		Handler:           httpx.AccessLog(logger, httpx.SecurityHeaders(cfg.SecureCookies(), http.NewCrossOriginProtection().Handler(mux))),
+		Handler:           httpx.AccessLog(logger, httpx.LimitBody(bodyTimeout, httpx.SecurityHeaders(cfg.SecureCookies(), http.NewCrossOriginProtection().Handler(mux)))),
 		ReadHeaderTimeout: readHeaderTimeout,
 		IdleTimeout:       idleTimeout,
 	}

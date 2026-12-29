@@ -87,6 +87,10 @@ func (a *API) handleJoin(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	if !a.startUpload(w) {
+		return
+	}
+	defer a.endUpload()
 	if !decode(w, r, maxJoinBody, &in) {
 		return
 	}
@@ -149,16 +153,6 @@ func (a *API) handleSeatRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) handleRetakePhoto(w http.ResponseWriter, r *http.Request) {
-	defer limitReading(w)()
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, photo.MaxBytes+1))
-	if err != nil {
-		a.fail(w, r, photo.ErrInvalid)
-		return
-	}
-	if err := photo.Check(data); err != nil {
-		a.fail(w, r, err)
-		return
-	}
 	code, seat := codeOf(r), seatOf(r)
 	g, err := a.Store.Get(r.Context(), code)
 	if err != nil {
@@ -167,6 +161,19 @@ func (a *API) handleRetakePhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	if g.ByToken(seat) == nil {
 		a.fail(w, r, errNoSeat)
+		return
+	}
+	if !a.startUpload(w) {
+		return
+	}
+	defer a.endUpload()
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, photo.MaxBytes+1))
+	if err != nil {
+		a.fail(w, r, photo.ErrInvalid)
+		return
+	}
+	if err := photo.Check(data); err != nil {
+		a.fail(w, r, err)
 		return
 	}
 	name, old := rand.Text()+photoExtension, ""

@@ -4,12 +4,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/sebastienfr/playlist/internal/game"
 	"github.com/sebastienfr/playlist/internal/spotify"
@@ -267,6 +269,43 @@ func TestPhotos(t *testing.T) {
 		t.Errorf("photos left: %v", left)
 	}
 	p.refused(http.StatusNotFound, "GET", path, nil)
+}
+
+func TestUploadsAreBounded(t *testing.T) {
+	e := newEnv(t)
+	host := e.host("seb")
+	path := host.create()
+	host.ok("POST", path+"/host/open", m{})
+	held := make([]net.Conn, maxUploads)
+	for i := range held {
+		conn, err := net.Dial("tcp", e.srv.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		held[i] = conn
+		defer func() { _ = conn.Close() }()
+		_, _ = fmt.Fprintf(conn, "POST %s/join HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n{", path)
+	}
+	p := e.browser()
+	// An empty name is refused by the rules, once there is a place to read it.
+	eventually := func(want int) {
+		t.Helper()
+		for limit := time.Now().Add(patience); ; time.Sleep(20 * time.Millisecond) {
+			got, _ := p.call("POST", path+"/join", m{"name": ""})
+			if got == want {
+				return
+			}
+			if time.Now().After(limit) {
+				t.Fatalf("join: status %d, want %d", got, want)
+			}
+		}
+	}
+	eventually(http.StatusServiceUnavailable)
+	for _, conn := range held {
+		_ = conn.Close()
+	}
+	eventually(http.StatusConflict)
+	p.ok("POST", path+"/join", m{"name": "Léa"})
 }
 
 func TestRemovedPlayerLosesTheSeat(t *testing.T) {
