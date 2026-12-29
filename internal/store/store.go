@@ -9,6 +9,7 @@ import (
 	"hash/fnv"
 	"math/big"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -58,6 +59,11 @@ func randomCode() (string, error) {
 		b[i] = CodeAlphabet[n.Int64()]
 	}
 	return string(b), nil
+}
+
+// ValidCode tells whether a session could have this code.
+func ValidCode(code string) bool {
+	return len(code) == CodeLength && strings.Trim(code, CodeAlphabet) == ""
 }
 
 func (s *Store) ref(code string) *firestore.DocumentRef {

@@ -34,6 +34,7 @@ const (
 const (
 	msgBadRequest    = "Demande invalide."
 	msgNoSession     = "Cette session n'existe pas."
+	msgGuessing      = "Trop de codes inconnus essayés. Attends 10 minutes."
 	msgNoSeat        = "Rejoins d'abord la partie."
 	msgInternal      = "Le serveur a eu un souci. Réessaie."
 	msgBadPhoto      = "Photo illisible, reprends-la."
@@ -80,6 +81,7 @@ type API struct {
 	// Stopping closes the live streams, so that the server can shut down.
 	Stopping <-chan struct{}
 	uploads  chan struct{}
+	guesses  guesses
 }
 
 func (a *API) Register(mux *http.ServeMux) {
@@ -96,17 +98,18 @@ func (a *API) Register(mux *http.ServeMux) {
 	host("DELETE /api/spotify", a.handleSpotifyDisconnect)
 	mux.HandleFunc("GET "+CallbackPath, a.handleSpotifyCallback)
 
-	mux.HandleFunc("GET /api/games/{code}", a.handleCheck)
-	mux.HandleFunc("GET /api/games/{code}/events", a.handleEvents)
-	mux.HandleFunc("GET /api/games/{code}/photos/{name}", a.handlePhoto)
-	mux.HandleFunc("POST /api/games/{code}/join", a.handleJoin)
-	mux.HandleFunc("POST /api/games/{code}/seat", a.handleSeatRequest)
-	mux.HandleFunc("PUT /api/games/{code}/photo", a.handleRetakePhoto)
-	mux.HandleFunc("GET /api/games/{code}/search", a.handleSearch)
-	mux.HandleFunc("PUT /api/games/{code}/pick", a.handlePick)
-	mux.HandleFunc("POST /api/games/{code}/submit", a.asPlayer((*game.Game).Submit))
-	mux.HandleFunc("POST /api/games/{code}/reopen", a.asPlayer((*game.Game).Reopen))
-	mux.HandleFunc("POST /api/games/{code}/vote", a.handleVote)
+	player := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, a.guarded(h)) }
+	player("GET /api/games/{code}", a.handleCheck)
+	player("GET /api/games/{code}/events", a.handleEvents)
+	player("GET /api/games/{code}/photos/{name}", a.handlePhoto)
+	player("POST /api/games/{code}/join", a.handleJoin)
+	player("POST /api/games/{code}/seat", a.handleSeatRequest)
+	player("PUT /api/games/{code}/photo", a.handleRetakePhoto)
+	player("GET /api/games/{code}/search", a.handleSearch)
+	player("PUT /api/games/{code}/pick", a.handlePick)
+	player("POST /api/games/{code}/submit", a.asPlayer((*game.Game).Submit))
+	player("POST /api/games/{code}/reopen", a.asPlayer((*game.Game).Reopen))
+	player("POST /api/games/{code}/vote", a.handleVote)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, msgBadRequest)
 	})
@@ -127,6 +130,7 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &refusal):
 		writeError(w, http.StatusConflict, refusal.Error())
 	case errors.Is(err, store.ErrNotFound):
+		a.guesses.add(addressOf(r), codeOf(r), time.Now())
 		writeError(w, http.StatusNotFound, msgNoSession)
 	case errors.Is(err, errNoSeat):
 		writeError(w, http.StatusForbidden, msgNoSeat)
