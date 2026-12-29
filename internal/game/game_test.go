@@ -357,14 +357,40 @@ func TestListRules(t *testing.T) {
 	refuse(t, g.Submit("a"), ErrListPartial)
 	refuse(t, g.SetPick("a", "Autre", Track{ID: "x"}), ErrUnknownTheme)
 	for _, th := range g.Themes {
-		must(t, g.SetPick("a", th, Track{ID: "x"}))
-		must(t, g.SetPick("a", th, Track{ID: "y"}))
+		must(t, g.SetPick("a", th, Track{ID: "x" + th, Title: "x" + th}))
+		must(t, g.SetPick("a", th, Track{ID: "y" + th, Title: "y" + th}))
 	}
 	if len(g.Players[0].Picks) != ThemeCount {
 		t.Fatalf("%d picks", len(g.Players[0].Picks))
 	}
 	must(t, g.Submit("a"))
 	refuse(t, g.SetPick("a", g.Themes[0], Track{ID: "z"}), ErrListSent)
+}
+
+func TestSongServesOneThemeOfAList(t *testing.T) {
+	g := New("ABCDEF", testHost, "", time.Unix(0, 0))
+	must(t, g.Open())
+	must(t, g.Join("a", "Léa", "t", ""))
+	must(t, g.Join("b", "Zoé", "u", ""))
+	first, second := g.Themes[0], g.Themes[1]
+	song := Track{ID: "x", Title: "Désenchantée", Artist: "Mylène Farmer"}
+	written, err := TypedTrack("desenchantee", "MYLENE FARMER")
+	must(t, err)
+	must(t, g.SetPick("a", first, song))
+	for _, same := range []Track{song, {ID: "other entry", Title: song.Title, Artist: song.Artist}, written} {
+		refuse(t, g.SetPick("a", second, same), errSongTwice(first))
+		must(t, g.SetPick("a", first, same))
+	}
+	must(t, g.SetPick("a", second, Track{ID: "cover", Title: song.Title, Artist: "Kate Ryan"}))
+	// Another player's list says nothing.
+	must(t, g.SetPick("b", second, song))
+
+	// A theme taken out of the evening frees its song.
+	must(t, g.BackToSetup())
+	must(t, g.Configure(g.Themes[1:], FullLength, ModeClassic))
+	must(t, g.AddTheme("Un autre thème"))
+	must(t, g.Open())
+	must(t, g.SetPick("a", "Un autre thème", song))
 }
 
 func TestThemeChangeReopensList(t *testing.T) {

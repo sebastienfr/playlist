@@ -363,7 +363,7 @@ func TestTypedSongsNeedNoSpotify(t *testing.T) {
 		p.ok("POST", path+"/reopen", nil)
 		for _, theme := range e.game(path).Themes {
 			p.refused(http.StatusConflict, "PUT", path+"/pick", m{"theme": theme, "title": "Sans artiste"})
-			p.ok("PUT", path+"/pick", m{"theme": theme, "title": fmt.Sprint("Chanson ", i), "artist": "Artiste"})
+			p.ok("PUT", path+"/pick", m{"theme": theme, "title": fmt.Sprint("Chanson ", i, theme), "artist": "Artiste"})
 		}
 		p.ok("POST", path+"/submit", nil)
 	}

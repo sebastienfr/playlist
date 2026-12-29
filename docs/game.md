@@ -16,6 +16,7 @@ in listening, accusing and explaining, so the app stays out of the way of the co
 1. **Before.** The host creates an evening, chooses the mode, classic or timer, chooses 6 themes or writes new ones, which come back on the next evenings, chooses how many songs each
    player will be the culprit for (1 to 6), and opens it. Guests join with the code or the QR code, then fill their
    list whenever they like. Songs come from Spotify, or are written by hand, title and artist, when Spotify is no help.
+   A player cannot use the same song for two themes.
 2. **Lobby.** The TV shows who is ready. The game can start with at least 3 players, once every list is sent.
 3. **Listening.** The song plays on the TV, with its lyrics when they are known. Everyone gets the names of all the players
    and votes on their phone. A vote can be changed until the reveal, which comes after 30 seconds or when the host decides.

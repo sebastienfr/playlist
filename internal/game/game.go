@@ -77,6 +77,10 @@ const (
 	ErrNotPlaying    Refusal = "La partie n'est pas en cours."
 )
 
+func errSongTwice(theme string) Refusal {
+	return Refusal("Ce titre est déjà dans ta liste, pour « " + theme + " ».")
+}
+
 type Track struct {
 	ID     string `firestore:"id" json:"id"`
 	Title  string `firestore:"title" json:"title"`
@@ -330,6 +334,11 @@ func (g *Game) SetPick(id, theme string, track Track) error {
 	}
 	if !slices.Contains(g.Themes, theme) {
 		return ErrUnknownTheme
+	}
+	for _, k := range p.Picks {
+		if k.Theme != theme && slices.Contains(g.Themes, k.Theme) && k.Track.sameSong(track) {
+			return errSongTwice(k.Theme)
+		}
 	}
 	pick := Pick{Theme: theme, Track: track}
 	if i := slices.IndexFunc(p.Picks, func(k Pick) bool { return k.Theme == theme }); i >= 0 {
