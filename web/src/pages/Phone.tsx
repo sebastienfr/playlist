@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { call, gamePath } from '../api'
-import { Avatar, Disc, Loupe, Tick } from '../drawings'
+import { Avatar, Disc, Lens, Loupe, Tick } from '../drawings'
 import { useGame, useTimeLeft } from '../live'
-import { base64, shoot, squarePhoto } from '../photo'
+import { base64, shoot, shootWhole, squarePhoto, wholePhoto } from '../photo'
 import { nameOf, namesOf, outcome, place, plural, ROUND_TIME, speedPoints, verdict, voteCount, winner } from '../rules'
 import type { Me, Phase, Track, View } from '../types'
-import { Cover, Offline, Podium, Problem, Rank, useAction, Rules } from '../ui'
+import { Cover, Offline, PlaylistLinks, Podium, Problem, Rank, useAction, Rules } from '../ui'
 
 const MAX_NAME = 16
 const MAX_SONG = 100
@@ -25,6 +25,7 @@ export function Phone({ code }: { code: string }) {
   return (
     <div className={`page ${view.me ? (PAGES[view.phase] ?? '') : ''}`}>
       <Screen view={view} reconnect={reconnect} />
+      {view.me && SHOOTING.includes(view.phase) && <Souvenir code={code} />}
       <Offline link={link} />
     </div>
   )
@@ -67,6 +68,7 @@ function Final({ view, me }: SeatProps) {
           <p className="fill"><b>{rank === 1 ? 'Tu finis en tête' : `Tu finis ${rank}e`}</b><br />sur {plural(players.length, 'joueur')}</p>
           <p className="total"><b>{self.score}</b><br />{(self.score ?? 0) > 1 ? 'points' : 'point'}</p>
         </div>
+        {!!view.playlists?.length && <><h2>Les playlists de la soirée</h2><PlaylistLinks playlists={view.playlists} /></>}
         {players.length > TOP && <Rank view={view} from={TOP} size={42} self={me.id} />}
       </section>
     </main>
@@ -92,19 +94,28 @@ function Message({ title, text, children }: { title: string; text: string; child
 const FILMS = /Android/.test(navigator.userAgent) && !!navigator.mediaDevices
 const NO_CAMERA = 'Caméra indisponible. Autorise-la dans le navigateur, ou choisis une photo.'
 
-function Camera({ onPhoto, onClose, onError }: { onPhoto: (photo: Blob) => void; onClose: () => void; onError: (text: string) => void }) {
+/** Films into the video element as long as the component shows it. */
+function useCamera(constraints: MediaTrackConstraints, onFail: () => void) {
   const video = useRef<HTMLVideoElement>(null)
-  const [ready, setReady] = useState(false)
+  const { facingMode } = constraints
   useEffect(() => {
     let closed = false, stream: MediaStream | undefined
     const stop = () => stream?.getTracks().forEach(t => t.stop())
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } }).then(s => {
+    navigator.mediaDevices.getUserMedia({ video: constraints }).then(s => {
       stream = s
       if (closed) stop()
       else video.current!.srcObject = s
-    }).catch(() => { if (!closed) { onError(NO_CAMERA); onClose() } })
+    }).catch(() => { if (!closed) onFail() })
     return () => { closed = true; stop() }
-  }, [])
+  }, [facingMode])
+  return video
+}
+
+const PORTRAIT = { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+
+function Camera({ onPhoto, onClose, onError }: { onPhoto: (photo: Blob) => void; onClose: () => void; onError: (text: string) => void }) {
+  const [ready, setReady] = useState(false)
+  const video = useCamera(PORTRAIT, () => { onError(NO_CAMERA); onClose() })
   const take = async () => {
     try { onPhoto(await shoot(video.current!)) } catch { onError(NO_CAMERA) }
     onClose()
@@ -115,6 +126,60 @@ function Camera({ onPhoto, onClose, onError }: { onPhoto: (photo: Blob) => void;
       <div className="ways">
         <button type="button" className="go" disabled={!ready} onClick={() => void take()}>Prendre</button>
         <button type="button" className="btn" onClick={onClose}>Annuler</button>
+      </div>
+    </div>
+  )
+}
+
+const SHOT_BLOCKED = 'Caméra indisponible. Autorise-la dans le navigateur.'
+const NOTICE_TIME = 4000
+const SHOOTING: Phase[] = ['round', 'reveal', 'end']
+
+/** Takes pictures of the evening. It stays in place from one screen to the next, camera open. */
+function Souvenir({ code }: { code: string }) {
+  const [filming, setFilming] = useState(false)
+  const [sent, setSent] = useState(false)
+  const { error, setError, busy, run } = useAction()
+  useEffect(() => {
+    if (!sent && !error) return
+    const timer = setTimeout(() => { setSent(false); setError('') }, NOTICE_TIME)
+    return () => clearTimeout(timer)
+  }, [sent, error])
+  const send = async (picture: Promise<Blob>) => {
+    setSent(false)
+    const ok = await run(async () => {
+      try { return await call('POST', `${gamePath(code)}/shots`, await picture) } catch (e) { return { ok: false, error: (e as Error).message } }
+    })
+    setSent(ok)
+  }
+  const label = <><Lens />{busy ? 'Envoi…' : 'Photo'}</>
+  return (
+    <>
+      {FILMS
+        ? <button className="souvenir" disabled={busy} onClick={() => setFilming(true)}>{label}</button>
+        : (
+          <label className="btn souvenir">{label}
+            <input type="file" accept="image/*" capture="environment" disabled={busy} onClick={e => { e.currentTarget.value = '' }}
+              onChange={e => { const file = e.target.files?.[0]; if (file) void send(wholePhoto(file)) }} />
+          </label>
+        )}
+      {filming && <Viewfinder onPhoto={p => { setFilming(false); void send(p) }} onClose={() => setFilming(false)} onFail={() => { setFilming(false); setError(SHOT_BLOCKED) }} />}
+      {(sent || error) && <p className="notice" role="status">{error || 'Photo envoyée, regarde la télé !'}</p>}
+    </>
+  )
+}
+
+function Viewfinder({ onPhoto, onClose, onFail }: { onPhoto: (photo: Promise<Blob>) => void; onClose: () => void; onFail: () => void }) {
+  const [front, setFront] = useState(false)
+  const [ready, setReady] = useState(false)
+  const video = useCamera({ facingMode: front ? 'user' : 'environment', width: { ideal: 1600 }, height: { ideal: 1200 } }, onFail)
+  return (
+    <div className="viewfinder" role="dialog" aria-label="Prendre une photo">
+      <video ref={video} className={front ? 'mirror' : ''} autoPlay playsInline muted onPlaying={() => setReady(true)} />
+      <div className="line">
+        <button onClick={onClose}>Annuler</button>
+        <button className="sunny fill" disabled={!ready} onClick={() => onPhoto(shootWhole(video.current!))}>Prendre</button>
+        <button onClick={() => { setReady(false); setFront(!front) }}>Retourner</button>
       </div>
     </div>
   )

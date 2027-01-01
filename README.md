@@ -67,6 +67,8 @@ the callback on port 13580, so `PORT_BASE` is 5500 here, set in `mise.local.toml
   [Spotify dashboard](https://developer.spotify.com/dashboard), which takes 5 people besides its owner.
 - Players need no account: the server searches with the app's own key.
 - Lyrics come from [LRCLIB](https://lrclib.net), free and without a key; the server sends it the song only. `make test/lyrics` asks it.
+- Playlists are made in the host's own account, and public: their links would open for nobody else. A host who connected
+  Spotify before they existed has to connect again once.
 - Spotify's developer policy forbids games. This one is for private use; the access could be withdrawn.
 
 ## First deployment

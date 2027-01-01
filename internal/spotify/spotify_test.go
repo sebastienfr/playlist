@@ -188,6 +188,32 @@ func TestPlayWaitsForThePlayer(t *testing.T) {
 	}
 }
 
+func TestPlaylists(t *testing.T) {
+	status, sent := http.StatusCreated, ""
+	c := fake(t, memoryTokens{host: "refresh"}, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/token" {
+			_, _ = w.Write([]byte(`{"access_token":"a","expires_in":3600}`))
+			return
+		}
+		data, _ := io.ReadAll(r.Body)
+		sent = r.Method + " " + r.URL.Path + " " + string(data)
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"id":"list"}`))
+	})
+	id, err := c.CreatePlaylist(t.Context(), host, "Nom")
+	if want := `POST /me/playlists {"name":"Nom","public":true}`; err != nil || id != "list" || sent != want {
+		t.Errorf("%q, %v, sent %s", id, err, sent)
+	}
+	err = c.AddToPlaylist(t.Context(), host, id, []string{"x", "y"})
+	if want := `POST /playlists/list/items {"uris":["spotify:track:x","spotify:track:y"]}`; err != nil || sent != want {
+		t.Errorf("%v, sent %s", err, sent)
+	}
+	status = http.StatusForbidden
+	if _, err := c.CreatePlaylist(t.Context(), host, "Nom"); !errors.Is(err, ErrNoPermission) {
+		t.Errorf("without the scope: %v", err)
+	}
+}
+
 // TestLive asks the real service; run it with make test/spotify.
 func TestLive(t *testing.T) {
 	if os.Getenv(envLive) == "" {

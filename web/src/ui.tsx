@@ -1,8 +1,9 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { call, gamePath } from './api'
 import { Avatar } from './drawings'
 import { place, ranking, FOUND_POINTS, POINT_STEP, TOP_POINTS } from './rules'
 import type { Link } from './live'
-import type { Mode, View } from './types'
+import type { Mode, Playlist, View } from './types'
 
 const CONFIRM_DELAY = 5000
 
@@ -109,3 +110,22 @@ export function Rules({ mode }: { mode: Mode }) {
     </div>
   )
 }
+
+/** Makes a Spotify playlist per theme with the songs played, or adds those of the rematch. */
+export function PlaylistMaker({ code, some, login, onDone }: { code: string; some: boolean; login: string; onDone?: () => void }) {
+  const { error, busy, run } = useAction()
+  const make = async () => { if (await run(() => call('POST', `${gamePath(code)}/playlists`))) onDone?.() }
+  return (
+    <>
+      <button className="sunny" disabled={busy} onClick={() => void make()}>{busy ? 'Création…' : some ? 'Compléter les playlists' : 'Créer les playlists'}</button>
+      <Problem text={error} />
+      {error && <a className="btn" href={login}>Reconnecter Spotify</a>}
+    </>
+  )
+}
+
+export const PlaylistLinks = ({ playlists }: { playlists: Playlist[] }) => (
+  <ul className="playlists">
+    {playlists.map(p => <li key={p.id}><a href={`https://open.spotify.com/playlist/${p.id}`} target="_blank" rel="noreferrer">{p.theme}</a></li>)}
+  </ul>
+)

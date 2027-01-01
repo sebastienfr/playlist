@@ -23,7 +23,10 @@ const (
 	photoCache       = "private, max-age=86400, immutable"
 )
 
-var errNoSeat = errors.New("no seat in this session")
+var (
+	errNoSeat  = errors.New("no seat in this session")
+	errCrowded = errors.New("too many photos at once")
+)
 
 func hashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
@@ -87,7 +90,8 @@ func (a *API) handleJoin(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	if !a.startUpload(w) {
+	if !a.startUpload() {
+		a.fail(w, r, errCrowded)
 		return
 	}
 	defer a.endUpload()
@@ -163,24 +167,12 @@ func (a *API) handleRetakePhoto(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, errNoSeat)
 		return
 	}
-	if !a.startUpload(w) {
-		return
-	}
-	defer a.endUpload()
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, photo.MaxBytes+1))
+	name, err := a.receivePhoto(w, r, photo.MaxBytes, photo.Check)
 	if err != nil {
-		a.fail(w, r, photo.ErrInvalid)
-		return
-	}
-	if err := photo.Check(data); err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	name, old := rand.Text()+photoExtension, ""
-	if err := a.Photos.Put(r.Context(), code, name, data); err != nil {
-		a.fail(w, r, err)
-		return
-	}
+	old := ""
 	err = a.updateSeat(r, func(g *game.Game, p *game.Player) error {
 		old = p.Photo
 		return g.SetPhoto(p.ID, name)
@@ -191,6 +183,53 @@ func (a *API) handleRetakePhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.dropPhoto(r, old)
+	done(w)
+}
+
+// receivePhoto stores the picture sent and gives its name.
+func (a *API) receivePhoto(w http.ResponseWriter, r *http.Request, limit int64, check func([]byte) error) (string, error) {
+	if !a.startUpload() {
+		return "", errCrowded
+	}
+	defer a.endUpload()
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit+1))
+	if err != nil {
+		return "", photo.ErrInvalid
+	}
+	if err := check(data); err != nil {
+		return "", err
+	}
+	name := rand.Text() + photoExtension
+	return name, a.Photos.Put(r.Context(), codeOf(r), name, data)
+}
+
+// handleShot takes a picture of the evening, shown on the TV and kept for the host.
+func (a *API) handleShot(w http.ResponseWriter, r *http.Request) {
+	g, err := a.Store.Get(r.Context(), codeOf(r))
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	p := g.ByToken(seatOf(r))
+	if p == nil {
+		a.fail(w, r, errNoSeat)
+		return
+	}
+	// Checked before the upload, then again in the transaction.
+	if err := g.AddShot(p.ID, ""); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	name, err := a.receivePhoto(w, r, photo.MaxShotBytes, photo.CheckShot)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	if err := a.updateSeat(r, func(g *game.Game, p *game.Player) error { return g.AddShot(p.ID, name) }); err != nil {
+		a.dropPhoto(r, name)
+		a.fail(w, r, err)
+		return
+	}
 	done(w)
 }
 

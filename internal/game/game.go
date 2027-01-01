@@ -75,6 +75,7 @@ const (
 	ErrNoRound       Refusal = "Pas de morceau en cours."
 	ErrNotRevealed   Refusal = "Révèle d'abord la réponse."
 	ErrNotPlaying    Refusal = "La partie n'est pas en cours."
+	ErrTooManyShots  Refusal = "L'album de la soirée est plein."
 )
 
 func errSongTwice(theme string) Refusal {
@@ -158,6 +159,8 @@ type Game struct {
 	// The previous game stays readable during a rematch: its results come first in Results.
 	Finished    int            `firestore:"finished"`
 	FinalScores map[string]int `firestore:"final_scores"`
+	Shots       []Shot         `firestore:"shots"`
+	Playlists   []Playlist     `firestore:"playlists"`
 }
 
 func New(code, host, title string, now time.Time) *Game {

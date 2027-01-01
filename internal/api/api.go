@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sebastienfr/playlist/internal/auth"
@@ -44,6 +45,7 @@ const (
 	msgSpotifyBusy   = "Spotify est en pause, parfois pour des heures."
 	msgSpotifyDown   = "Spotify ne répond pas. Réessaie."
 	msgNotConnected  = "Compte Spotify non connecté."
+	msgNoPermission  = "Reconnecte Spotify pour autoriser les playlists."
 	msgNoPlayer      = "Spotify ne trouve pas le lecteur de cette page. Recharge-la."
 	msgNoMusic       = "Ce titre n'a pas de musique : lance-le toi-même."
 	msgNoQuery       = "Tape un titre ou un artiste."
@@ -60,6 +62,8 @@ type Spotify interface {
 	Disconnect(ctx context.Context, host string) error
 	AccessToken(ctx context.Context, host string) (string, error)
 	Play(ctx context.Context, host, device, trackID string) error
+	CreatePlaylist(ctx context.Context, host, name string) (string, error)
+	AddToPlaylist(ctx context.Context, host, playlist string, trackIDs []string) error
 }
 
 // Lyrics finds the timed lines of a song, none when they are unknown.
@@ -82,6 +86,8 @@ type API struct {
 	Stopping <-chan struct{}
 	uploads  chan struct{}
 	guesses  guesses
+	// playlists makes them one evening at a time: two pages would make them twice.
+	playlists sync.Mutex
 }
 
 func (a *API) Register(mux *http.ServeMux) {
@@ -91,6 +97,8 @@ func (a *API) Register(mux *http.ServeMux) {
 	host("POST /api/games", a.handleCreate)
 	host("DELETE /api/games/{code}", a.handleDelete)
 	host("GET /api/games/{code}/recap", a.handleRecap)
+	host("GET /api/games/{code}/shots.zip", a.handleAlbum)
+	host("POST /api/games/{code}/playlists", a.handlePlaylists)
 	host("GET /api/games/{code}/lyrics", a.handleLyrics)
 	host("POST /api/games/{code}/host/{action}", a.handleHostAction)
 	host("GET /api/spotify/login", a.handleSpotifyLogin)
@@ -105,6 +113,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	player("POST /api/games/{code}/join", a.handleJoin)
 	player("POST /api/games/{code}/seat", a.handleSeatRequest)
 	player("PUT /api/games/{code}/photo", a.handleRetakePhoto)
+	player("POST /api/games/{code}/shots", a.handleShot)
 	player("GET /api/games/{code}/search", a.handleSearch)
 	player("PUT /api/games/{code}/pick", a.handlePick)
 	player("POST /api/games/{code}/submit", a.asPlayer((*game.Game).Submit))
@@ -134,6 +143,8 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, msgNoSession)
 	case errors.Is(err, errNoSeat):
 		writeError(w, http.StatusForbidden, msgNoSeat)
+	case errors.Is(err, errCrowded):
+		writeError(w, http.StatusServiceUnavailable, msgCrowded)
 	case errors.Is(err, photo.ErrInvalid):
 		writeError(w, http.StatusBadRequest, msgBadPhoto)
 	case errors.Is(err, photo.ErrNotFound):
@@ -144,6 +155,8 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, msgTrackNotFound)
 	case errors.Is(err, spotify.ErrNotConnected):
 		writeError(w, http.StatusConflict, msgNotConnected)
+	case errors.Is(err, spotify.ErrNoPermission):
+		writeError(w, http.StatusConflict, msgNoPermission)
 	case errors.Is(err, spotify.ErrNoPlayer):
 		writeError(w, http.StatusConflict, msgNoPlayer)
 	case errors.Is(err, spotify.ErrBusy):
@@ -162,7 +175,7 @@ func (a *API) failSpotify(w http.ResponseWriter, r *http.Request, err error) {
 		a.fail(w, r, err)
 		return
 	}
-	for _, known := range []error{spotify.ErrNotTrackLink, spotify.ErrTrackNotFound, spotify.ErrNotConnected, spotify.ErrNoPlayer, spotify.ErrBusy} {
+	for _, known := range []error{spotify.ErrNotTrackLink, spotify.ErrTrackNotFound, spotify.ErrNotConnected, spotify.ErrNoPermission, spotify.ErrNoPlayer, spotify.ErrBusy} {
 		if errors.Is(err, known) {
 			a.fail(w, r, err)
 			return
@@ -184,12 +197,11 @@ func done(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
 func codeOf(r *http.Request) string { return strings.ToUpper(r.PathValue(paramCode)) }
 
 // startUpload takes a place among the photos being received, or refuses.
-func (a *API) startUpload(w http.ResponseWriter) bool {
+func (a *API) startUpload() bool {
 	select {
 	case a.uploads <- struct{}{}:
 		return true
 	default:
-		writeError(w, http.StatusServiceUnavailable, msgCrowded)
 		return false
 	}
 }

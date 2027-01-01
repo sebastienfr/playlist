@@ -37,6 +37,7 @@ var (
 	ErrTrackNotFound = errors.New("spotify track not found")
 	ErrNoPlayer      = errors.New("spotify player not found")
 	ErrNotAllowed    = errors.New("spotify account not on the app's user list")
+	ErrNoPermission  = errors.New("spotify account connected without the right to make playlists")
 	ErrBusy          = errors.New("spotify asks to slow down")
 )
 
@@ -171,31 +172,66 @@ func (c *Client) Play(ctx context.Context, host, device, trackID string) error {
 }
 
 func (c *Client) play(ctx context.Context, host, device, trackID string) error {
+	// Without its duration, the track simply starts from the beginning.
+	track, _ := c.Track(ctx, trackID)
+	err := c.sendAsHost(ctx, host, http.MethodPut, "/me/player/play?"+url.Values{"device_id": {device}}.Encode(), map[string]any{
+		"uris": []string{trackURI + trackID}, "position_ms": track.Duration * startPercent / 100,
+	}, nil)
+	if hasStatus(err, http.StatusNotFound) {
+		return errors.Join(ErrNoPlayer, err)
+	}
+	return err
+}
+
+// CreatePlaylist makes an empty playlist in the host's account. It is public, or
+// its link would open for nobody else.
+func (c *Client) CreatePlaylist(ctx context.Context, host, name string) (string, error) {
+	var out struct {
+		ID string `json:"id"`
+	}
+	err := c.sendAsHost(ctx, host, http.MethodPost, "/me/playlists", map[string]any{"name": name, "public": true}, &out)
+	return out.ID, allowed(err)
+}
+
+// AddToPlaylist adds up to 100 tracks, more than a theme can have.
+func (c *Client) AddToPlaylist(ctx context.Context, host, playlist string, trackIDs []string) error {
+	uris := make([]string, 0, len(trackIDs))
+	for _, id := range trackIDs {
+		uris = append(uris, trackURI+id)
+	}
+	path := "/playlists/" + url.PathEscape(playlist) + "/items"
+	return allowed(c.sendAsHost(ctx, host, http.MethodPost, path, map[string]any{"uris": uris}, nil))
+}
+
+// allowed explains the refusal met by hosts who connected before playlists existed.
+func allowed(err error) error {
+	if hasStatus(err, http.StatusForbidden) {
+		return errors.Join(ErrNoPermission, err)
+	}
+	return err
+}
+
+func hasStatus(err error, status int) bool {
+	var failure *apiError
+	return errors.As(err, &failure) && failure.status == status
+}
+
+func (c *Client) sendAsHost(ctx context.Context, host, method, path string, in, out any) error {
 	access, err := c.AccessToken(ctx, host)
 	if err != nil {
 		return err
 	}
-	// Without its duration, the track simply starts from the beginning.
-	track, _ := c.Track(ctx, trackID)
-	body, err := json.Marshal(map[string]any{
-		"uris": []string{trackURI + trackID}, "position_ms": track.Duration * startPercent / 100,
-	})
+	body, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
-	endpoint := c.cfg.APIURL + "/me/player/play?" + url.Values{"device_id": {device}}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, endpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, c.cfg.APIURL+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+access)
 	req.Header.Set("Content-Type", "application/json")
-	err = c.do(req, nil)
-	var failure *apiError
-	if errors.As(err, &failure) && failure.status == http.StatusNotFound {
-		return errors.Join(ErrNoPlayer, failure)
-	}
-	return err
+	return c.do(req, out)
 }
 
 type apiError struct {

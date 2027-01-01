@@ -16,6 +16,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -50,6 +51,9 @@ type fakeSpotify struct {
 	refused error
 	// Once down, any use of a track is recorded in reached.
 	down, reached atomic.Bool
+	// playlists holds the tracks by host and name; the name is also the identifier.
+	playlists   map[string][]string
+	refuseSongs error
 }
 
 func (f *fakeSpotify) use() error {
@@ -76,6 +80,22 @@ func (f *fakeSpotify) Play(_ context.Context, host, device, id string) error {
 	}
 	f.played <- host + " " + device + " " + id
 	return nil
+}
+
+func (f *fakeSpotify) CreatePlaylist(_ context.Context, host, name string) (string, error) {
+	id := host + " " + name
+	if _, made := f.playlists[id]; made {
+		return "", errors.New("made twice")
+	}
+	f.playlists[id] = nil
+	return id, nil
+}
+
+func (f *fakeSpotify) AddToPlaylist(_ context.Context, _, id string, tracks []string) error {
+	if f.refuseSongs == nil {
+		f.playlists[id] = append(f.playlists[id], tracks...)
+	}
+	return f.refuseSongs
 }
 
 // fakeLyrics sings the title, except for the songs of the first player.
@@ -116,7 +136,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	e := &env{t: t, db: db, photos: t.TempDir(), spotify: &fakeSpotify{Client: spotify.New(spotify.Config{}, memoryTokens{}), played: make(chan string, 1)}}
+	e := &env{t: t, db: db, photos: t.TempDir(), spotify: &fakeSpotify{Client: spotify.New(spotify.Config{}, memoryTokens{}), played: make(chan string, 1), playlists: map[string][]string{}}}
 	e.start()
 	t.Cleanup(e.halt)
 	return e
@@ -324,4 +344,12 @@ func (e *env) game(path string) *game.Game {
 		e.t.Fatal(err)
 	}
 	return g
+}
+
+// forget removes a stored photo, as its expiry does.
+func (e *env) forget(path, name string) {
+	e.t.Helper()
+	if err := os.Remove(filepath.Join(e.photos, strings.TrimPrefix(path, "/api/games/"), name)); err != nil {
+		e.t.Fatal(err)
+	}
 }

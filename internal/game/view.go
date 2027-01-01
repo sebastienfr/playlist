@@ -20,6 +20,8 @@ type View struct {
 	Clock   *ClockView   `json:"clock,omitempty"`
 	Me      *MeView      `json:"me,omitempty"`
 	TV      *TVView      `json:"tv,omitempty"`
+	// Playlists come with the final ranking.
+	Playlists []PlaylistView `json:"playlists,omitempty"`
 	// SeatPending is set for a device waiting for the host to give it a seat.
 	SeatPending bool `json:"seatPending,omitempty"`
 }
@@ -76,6 +78,9 @@ type TVView struct {
 	TrackID    string `json:"trackId,omitempty"`
 	Cover      string `json:"cover,omitempty"`
 	CanRematch bool   `json:"canRematch"`
+	// Shots are the latest pictures, the newest last.
+	Shots         []Shot `json:"shots"`
+	PlaylistsLeft bool   `json:"playlistsLeft"`
 }
 
 // PhoneView is the page of the device holding tokenHash.
@@ -108,7 +113,7 @@ func (g *Game) HostView(connected func(playerID string) bool, now time.Time) Vie
 	v.Clock = g.clockView(now)
 	tv := &TVView{
 		Bank: g.Bank, Own: g.own(), Length: g.Length, Progress: map[string]int{}, Connected: []string{}, SeatRequests: []string{},
-		CanRematch: g.canRematch(),
+		CanRematch: g.canRematch(), Shots: append([]Shot{}, g.Shots[max(0, len(g.Shots)-shotsOnTV):]...), PlaylistsLeft: len(g.MissingSongs()) > 0,
 	}
 	for i := range g.Players {
 		p := &g.Players[i]
@@ -151,6 +156,7 @@ func (g *Game) base() View {
 	}
 	if g.Phase == PhaseEnd {
 		v.Rounds = g.revealed()
+		v.Playlists = g.playlistViews()
 	}
 	for i := range g.Players {
 		p := &g.Players[i]
@@ -194,7 +200,7 @@ type Summary struct {
 }
 
 func (g *Game) Summary() Summary {
-	return Summary{Code: g.Code, Title: g.Title, Phase: g.Phase, Players: len(g.Players), CreatedAt: g.CreatedAt, HasRecap: g.Phase == PhaseEnd || g.Finished > 0}
+	return Summary{Code: g.Code, Title: g.Title, Phase: g.Phase, Players: len(g.Players), CreatedAt: g.CreatedAt, HasRecap: g.Phase == PhaseEnd || g.Finished > 0 || len(g.Shots) > 0}
 }
 
 // Recap is what stays readable after the evening: revealed rounds only, so
@@ -203,6 +209,10 @@ type Recap struct {
 	Summary
 	Players []PlayerView `json:"players"`
 	Rounds  []RecapRound `json:"rounds"`
+	Shots   []Shot       `json:"shots"`
+	// PlaylistsLeft tells that songs played are in no playlist yet.
+	Playlists     []PlaylistView `json:"playlists"`
+	PlaylistsLeft bool           `json:"playlistsLeft"`
 }
 
 type RecapRound struct {
@@ -211,22 +221,24 @@ type RecapRound struct {
 	Culprits []string `json:"culprits"`
 	Voters   int      `json:"voters"`
 	Found    int      `json:"found"`
+	// Typed songs are left out of the playlists.
+	Typed bool `json:"typed"`
 }
 
 // Recap covers the finished games only: during a rematch, the one before it.
 func (g *Game) Recap() Recap {
-	rec := Recap{Summary: g.Summary(), Players: g.base().Players, Rounds: []RecapRound{}}
-	results, scores := g.Results, g.Scores
+	rec := Recap{Summary: g.Summary(), Players: g.base().Players, Rounds: []RecapRound{}, Shots: append([]Shot{}, g.Shots...), Playlists: g.playlistViews(), PlaylistsLeft: len(g.MissingSongs()) > 0}
+	scores := g.Scores
 	if g.Phase != PhaseEnd {
-		results, scores = g.Results[:g.Finished], g.FinalScores
+		scores = g.FinalScores
 	}
 	for i := range rec.Players {
 		score := scores[rec.Players[i].ID]
 		rec.Players[i].Score = &score
 	}
-	for _, r := range results {
+	for _, r := range g.finished() {
 		rec.Rounds = append(rec.Rounds, RecapRound{
-			Theme: r.Round.Theme, Track: r.Round.Track, Culprits: r.Round.Culprits, Voters: len(r.Votes), Found: r.Found,
+			Theme: r.Round.Theme, Track: r.Round.Track, Culprits: r.Round.Culprits, Voters: len(r.Votes), Found: r.Found, Typed: r.Round.Track.Typed(),
 		})
 	}
 	return rec

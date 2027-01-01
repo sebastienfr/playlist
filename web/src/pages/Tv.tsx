@@ -5,8 +5,8 @@ import { Avatar, COLOURS, Cross, Disc, Ring } from '../drawings'
 import { useGame, useTimeLeft } from '../live'
 import { useMusic } from '../music'
 import { blocked, fastest, gainOf, isSilent, missing, nameOf, namesOf, nextStep, outcome, plural, ranking, ROUND_TIME, speedPoints, sungLines, tally, voteCount, winner } from '../rules'
-import type { HostInfo, Line, Mode, View } from '../types'
-import { Offline, Podium, Problem, Rank, SureButton, useAction, Rules } from '../ui'
+import type { HostInfo, Line, Mode, Shot, View } from '../types'
+import { Offline, PlaylistMaker, Podium, Problem, Rank, SureButton, useAction, Rules } from '../ui'
 import { SPOTIFY_PROBLEMS } from './Host'
 
 const STAGE = { width: 1280, height: 720 }
@@ -28,6 +28,7 @@ const LONG_LINE = 50
 const SIDE = THEME_COUNT / 2
 const REVEAL_TIME = 10_000
 const RETRY_TIME = 3000
+const SHOT_TIME = 6000
 const TICK = 200
 const LAST_SECONDS = 5
 // A line shows a little early, to leave time to read it.
@@ -138,6 +139,7 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
   return (
     <Stage sun={view.phase === 'reveal'}>
       {scene()}
+      <Shots view={view} />
       {view.phase !== 'setup' && view.phase !== 'lobby' && (
         <Bar pinned={!!panel || !!error || (view.phase === 'round' && !!(music.error || (music.state === 'off' && spotifyProblem))) || confirmed === moment}>
           {view.phase === 'round' && (
@@ -159,6 +161,7 @@ function Show({ view, spotify, link }: { view: View; spotify: boolean; link: Ret
           {view.phase === 'end' && (
             <>
               {view.tv!.canRematch && <button className="go" onClick={() => { music.unlock(); void act('start') }}>Revanche avec les titres non joués</button>}
+              {view.tv!.playlistsLeft && <PlaylistMaker code={view.code} some={!!view.playlists?.length} login={`/api/spotify/login?game=${view.code}`} />}
               <a className="btn" href={`/bilan/${view.code}`}>Voir le bilan</a>
             </>
           )}
@@ -533,8 +536,39 @@ function End({ view }: { view: View }) {
       <div className="platter won"><Disc bare spin={false} colour="#5a2a45" /></div>
       <h1 className="champion">{winner(view.players)}</h1>
       <Podium view={view} big />
-      <section className={view.players.length > BIG_CROWD ? 'rest packed' : 'rest'}><h2>Après {plural(view.rounds, 'titre')}</h2>{view.players.length > 3 && <Rank view={view} from={3} size={view.players.length > BIG_CROWD ? 28 : 44} />}</section>
+      <section className={view.players.length > BIG_CROWD ? 'rest packed' : 'rest'}><h2>Après {plural(view.rounds, 'titre')}</h2>{!!view.playlists?.length && <p className="ready">Les playlists sont sur vos téléphones</p>}{view.players.length > 3 && <Rank view={view} from={3} size={view.players.length > BIG_CROWD ? 28 : 44} />}</section>
     </>
+  )
+}
+
+/** Shows the pictures taken since the page opened, one after the other. */
+function Shots({ view }: { view: View }) {
+  const { shots } = view.tv!
+  const seen = useRef<Set<string>>(undefined)
+  const [queue, setQueue] = useState<Shot[]>([])
+  useEffect(() => {
+    const known = seen.current
+    seen.current = new Set([...(known ?? []), ...shots.map(s => s.name)])
+    const fresh = known ? shots.filter(s => !known.has(s.name)) : []
+    if (fresh.length) setQueue(q => [...q, ...fresh])
+  }, [shots])
+  const done = useCallback(() => setQueue(q => q.slice(1)), [])
+  const shot = queue[0]
+  return shot ? <Polaroid key={shot.name} src={`${gamePath(view.code)}/photos/${shot.name}`} by={nameOf(view.players, shot.by)} place={view.phase} onDone={done} /> : null
+}
+
+function Polaroid({ src, by, place, onDone }: { src: string; by: string; place: string; onDone: () => void }) {
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    if (!loaded) return
+    const timer = setTimeout(onDone, SHOT_TIME)
+    return () => clearTimeout(timer)
+  }, [loaded, onDone])
+  return (
+    <figure className={`polaroid at-${place}`} hidden={!loaded} style={{ animationDuration: `${SHOT_TIME}ms` }}>
+      <img src={src} alt="" onLoad={() => setLoaded(true)} onError={onDone} />
+      <figcaption>{by}</figcaption>
+    </figure>
   )
 }
 

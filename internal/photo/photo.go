@@ -19,6 +19,9 @@ const (
 	ContentType = "image/jpeg"
 	MaxBytes    = 300 << 10
 	maxSide     = 1024
+	// Pictures of the evening are shown large, and kept by the host.
+	MaxShotBytes = 3 << 19
+	maxShotSide  = 1600
 
 	dirMode  = 0o700
 	fileMode = 0o600
@@ -37,12 +40,18 @@ type Store interface {
 	DeleteAll(ctx context.Context, code string) error
 }
 
-func Check(data []byte) error {
-	if len(data) > MaxBytes {
+// Check accepts a player's portrait.
+func Check(data []byte) error { return check(data, MaxBytes, maxSide) }
+
+// CheckShot accepts a picture of the evening.
+func CheckShot(data []byte) error { return check(data, MaxShotBytes, maxShotSide) }
+
+func check(data []byte, bytesLimit, side int) error {
+	if len(data) > bytesLimit {
 		return ErrInvalid
 	}
 	c, err := jpeg.DecodeConfig(bytes.NewReader(data))
-	if err != nil || c.Width > maxSide || c.Height > maxSide {
+	if err != nil || c.Width > side || c.Height > side {
 		return ErrInvalid
 	}
 	return nil

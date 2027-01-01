@@ -25,6 +25,15 @@ in listening, accusing and explaining, so the app stays out of the way of the co
    the culprit explains the choice, then the next song follows after 10 seconds. The host can hold the game to hear more.
 5. **Ranking.** A podium, then a rematch with the songs not played yet, for those who want more.
 
+## Souvenirs
+
+- **Pictures.** From the first song to the ranking, any player can take pictures with their phone. Each one shows on the TV for
+  6 seconds, with the name of who took it, away from the song and its theme. The host finds them in the recap, during the
+  game too, one by one or all in one file. An evening holds 200; they expire after a year, like the portraits.
+- **Playlists.** After the ranking, the host can make one Spotify playlist per theme, from the TV or the recap, and the phones
+  get the links. They hold only the songs played, since the others stay secret, and leave out those written by hand. After
+  a rematch, the same button adds the new songs.
+
 ## Dealing the songs
 
 - Everyone is the culprit equally often. A shared song may add one turn.

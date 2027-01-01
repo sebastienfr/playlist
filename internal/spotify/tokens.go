@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	scopes           = "streaming user-read-email user-read-private user-modify-playback-state"
+	scopes           = "streaming user-read-email user-read-private user-modify-playback-state playlist-modify-public"
 	expiryMargin     = time.Minute
 	invalidGrant     = "invalid_grant"
 	tokensCollection = "spotify_tokens"

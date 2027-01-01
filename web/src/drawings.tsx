@@ -90,6 +90,10 @@ export const Loupe = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg>
 )
 
+export const Lens = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round"><path d="M3 7.5h4l2-3h6l2 3h4v12H3z" /><circle cx="12" cy="13" r="3.8" /></svg>
+)
+
 export const Tick = () => (
   <svg className="tick" aria-hidden="true" viewBox="0 0 24 24">
     <circle cx="12" cy="12" r="12" fill="#006f73" />

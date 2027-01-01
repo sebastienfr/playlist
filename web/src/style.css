@@ -4,7 +4,7 @@ body{margin:0;background:var(--coral);color:var(--ink);font:17px/1.4 Outfit,syst
 /* The disc overflows the phone: clipped here, it cannot widen the page. */
 #root{overflow-x:clip}
 /* svh, not dvh: nothing moves when the browser's address bar folds. */
-.page{min-height:100svh}.sun{background:var(--sun)}.teal{background:var(--teal)}
+.page{min-height:100svh;position:relative}.sun{background:var(--sun)}.teal{background:var(--teal)}
 h1,h2{font-family:Shrikhand,Georgia,serif;font-weight:400;line-height:1.06;margin:0;text-wrap:balance}
 h1{font-size:40px}h2{font-size:26px}p{margin:0}
 button,.btn{font:700 18px Outfit,system-ui,sans-serif;color:var(--ink);background:var(--paper);border:0;border-radius:14px;min-height:52px;padding:8px 20px;cursor:pointer;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
@@ -111,7 +111,22 @@ label{font-weight:600;display:block}label input,label select{margin-top:6px}
 .help{align-self:stretch;background:var(--paper);color:var(--ink);border-radius:18px;padding:0 16px}
 .help summary{min-height:48px;line-height:48px;font-weight:700;cursor:pointer;text-align:left}.help .rules{padding-bottom:16px}
 
+.souvenir{position:absolute;top:10px;right:max(14px,calc(50% - 216px));z-index:2;min-height:44px;padding:4px 14px;gap:8px;font-size:16px;overflow:hidden}
+.souvenir input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.souvenir:focus-within{outline:3px solid var(--ink);outline-offset:3px}
+.phone.verdictpage{padding-top:64px}
+.notice{position:fixed;inset:auto 16px 20px;z-index:8;max-width:428px;margin:auto;background:var(--sun);border:3px solid var(--ink);border-radius:16px;padding:12px;text-align:center;font-weight:700}
+.viewfinder{position:fixed;inset:0;z-index:10;background:var(--ink);display:flex;flex-direction:column}
+.viewfinder video{flex:1;min-height:0;width:100%;object-fit:contain}.mirror{transform:scaleX(-1)}
+.viewfinder .line{padding:14px 14px max(20px,env(safe-area-inset-bottom))}.viewfinder .line button{padding:8px 14px}.viewfinder .sunny{min-height:64px}
+.playlists{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.playlists:empty{display:none}
+.playlists a{display:block;background:var(--sun);color:var(--ink);border-radius:14px;padding:12px 16px;font-weight:700;text-decoration:none}
+
 /* Host pages */
+.album{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:14px}
+.album figure{margin:0;background:var(--paper);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.album img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--ink)}
+.album figcaption{display:flex;gap:8px;align-items:center;font-size:15px}.album figcaption a{color:inherit;padding:10px 0}
 .desk{max-width:760px;margin:auto;padding:32px 20px;display:flex;flex-direction:column;gap:16px}
 .desk form.wrap{align-items:flex-end}
 .played{flex-direction:row;align-items:center}.played img{border-radius:12px;background:var(--ink);flex:none}
@@ -197,6 +212,13 @@ label{font-weight:600;display:block}label input,label select{margin-top:6px}
 .rest{position:absolute;right:0;top:0;bottom:0;width:440px;padding:34px 40px;background:var(--ink);color:var(--paper)}
 .rest .rank{margin-top:10px}.rest .rank .line{height:60px;font-size:22px;border-bottom:2px solid #5a2a45}.rest .rank b{font-size:24px}
 .rest.packed{overflow-y:auto}.rest.packed .rank{gap:0}.rest.packed .rank .line{height:33px;min-height:0;font-size:18px;border-bottom-width:1px}.rest.packed .rank b{font-size:19px}
+/* A picture lands on the record, where nothing has to be read. */
+.polaroid{position:absolute;left:34px;top:60px;z-index:2;margin:0;padding:14px 14px 8px;background:#fff;border:3px solid var(--ink);transform:rotate(-3deg);animation:land both}
+.polaroid img{display:block;max-width:400px;max-height:400px}.polaroid figcaption{font:400 28px/1.5 Shrikhand,Georgia,serif;text-align:center}
+.polaroid.at-reveal{top:auto;bottom:16px}.at-reveal img{max-width:300px;max-height:230px}
+.polaroid.at-end{left:auto;right:28px;top:110px}
+@keyframes land{0%{opacity:0;transform:rotate(9deg) scale(1.3)}6%,92%{opacity:1;transform:rotate(-3deg)}100%{opacity:0;transform:rotate(-3deg)}}
+.rest .ready{margin-top:14px;background:var(--sun);color:var(--ink);border-radius:14px;padding:10px 16px;font-size:20px;font-weight:700}
 .controls{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 12px;width:max-content;max-width:1200px;background:var(--paper);border:3px solid var(--ink);border-radius:22px;padding:10px 14px;white-space:nowrap;transition:opacity .25s}
 .controls button:not(.go,.sunny),.controls .btn:not(.go,.sunny){background:#fff}
 .controls .wide{min-width:130px}
